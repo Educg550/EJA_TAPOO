@@ -136,6 +136,153 @@ test('falha ao carregar cursos permite tentar de novo', async () => {
     expect(await screen.findByRole('heading', { name: 'Excel básico' })).toBeInTheDocument();
 });
 
+function licenciando(id, nome = `Licenciando ${id}`, disciplinas = ['Matemática']) {
+    return { id, nome_exibicao: nome, disciplinas, disponibilidade: 'Sábados pela manhã' };
+}
+
+// Página de uma listagem como o Axios entrega: lista no corpo e total no cabeçalho.
+// `lista` pode ser um array ou uma função que recebe os parâmetros da página.
+function paginaDe(lista, params, total) {
+    const itens = typeof lista === 'function' ? lista(params) : lista;
+    return { data: itens, headers: { 'x-total-count': String(total ?? itens.length) } };
+}
+
+// Sessão autenticada com respostas simuladas para os GETs das páginas privadas.
+function sessao(usuario, { licenciandos = [], total, solicitacoes = [], totalSolicitacoes, contatos } = {}) {
+    localStorage.setItem(TOKEN_STORAGE_KEY, 'token-ok');
+    api.get.mockImplementation((url, config) => {
+        if (url === '/usuarios/me') {
+            return Promise.resolve({ data: usuario });
+        }
+        if (url === '/licenciandos') {
+            return Promise.resolve(paginaDe(licenciandos, config.params, total));
+        }
+        if (url === '/solicitacoes') {
+            return Promise.resolve(paginaDe(solicitacoes, config.params, totalSolicitacoes));
+        }
+        if (/^\/solicitacoes\/\d+\/contatos$/.test(url) && contatos) {
+            return Promise.resolve({ data: contatos });
+        }
+        return Promise.reject(new Error(`GET inesperado: ${url}`));
+    });
+}
+
+const sessaoDeEstudante = (opcoes) => sessao(estudante, opcoes);
+
+function pedido(licenciando_id, estado, extras = {}) {
+    return {
+        id: licenciando_id * 10,
+        estudante_id: 1,
+        licenciando_id,
+        estudante_nome: 'Ana',
+        licenciando_nome: `Licenciando ${licenciando_id}`,
+        estado,
+        criada_em: '2026-11-20T14:30:00',
+        ...extras,
+    };
+}
+
+test('lista os licenciandos com disciplinas e disponibilidade', async () => {
+    sessaoDeEstudante({ licenciandos: [licenciando(2, 'Maria', ['Matemática', 'Física'])] });
+    renderizarEm('/licenciandos');
+
+    expect(await screen.findByRole('heading', { name: 'Maria' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Orientadores Acadêmicos (Licenciandos)' })).toBeInTheDocument();
+    expect(screen.getByText('Matemática')).toBeInTheDocument();
+    expect(screen.getByText('Física')).toBeInTheDocument();
+    expect(screen.getByText('Sábados pela manhã')).toBeInTheDocument();
+    expect(screen.getByText('1 orientador disponível')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/licenciandos', { params: { limite: 12, inicio: 0 } });
+    expect(screen.queryByRole('navigation', { name: 'Paginação dos orientadores' })).not.toBeInTheDocument();
+});
+
+test('cartões refletem os pedidos pendentes e aceitos do estudante', async () => {
+    sessaoDeEstudante({
+        licenciandos: [licenciando(2, 'Maria'), licenciando(3, 'João'), licenciando(4, 'Rita')],
+        solicitacoes: [pedido(2, 'pendente'), pedido(3, 'aceita'), pedido(4, 'recusada')],
+    });
+    renderizarEm('/licenciandos');
+
+    expect(await screen.findByText('Pedido enviado, aguardando resposta')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Solicitar apoio de Maria' })).not.toBeInTheDocument();
+    expect(screen.getByText('Apoio aceito')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Ver o contato de João/ })).toHaveAttribute('href', '/solicitacoes');
+    // Depois de uma recusa, o estudante pode pedir de novo.
+    expect(screen.getByRole('button', { name: 'Solicitar apoio de Rita' })).toBeInTheDocument();
+});
+
+test('estudante confirma e envia um pedido de apoio', async () => {
+    sessaoDeEstudante({ licenciandos: [licenciando(2, 'Maria')] });
+    api.post.mockResolvedValue({ data: pedido(2, 'pendente') });
+    renderizarEm('/licenciandos');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Solicitar apoio de Maria' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Enviar pedido de apoio para Maria?' });
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Enviar pedido' }));
+
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes', { licenciando_id: 2 });
+    expect(await screen.findByText(/Pedido enviado para Maria/)).toBeInTheDocument();
+    expect(screen.getByText('Pedido enviado, aguardando resposta')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+test('cancelar a confirmação não envia o pedido', async () => {
+    sessaoDeEstudante({ licenciandos: [licenciando(2, 'Maria')] });
+    renderizarEm('/licenciandos');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Solicitar apoio de Maria' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Voltar' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(api.post).not.toHaveBeenCalled();
+});
+
+test('pedido repetido (409) explica o motivo no diálogo', async () => {
+    sessaoDeEstudante({ licenciandos: [licenciando(2, 'Maria')] });
+    api.post.mockRejectedValue({
+        response: { status: 409, data: { detail: 'Registro duplicado ou relação inválida.' } },
+    });
+    renderizarEm('/licenciandos');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Solicitar apoio de Maria' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Enviar pedido' }));
+
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+        'Você já tem um pedido pendente ou aceito com Maria',
+    );
+});
+
+test('paginação de licenciandos pede a página escolhida', async () => {
+    sessaoDeEstudante({
+        licenciandos: ({ inicio }) => [licenciando(inicio + 1, `Orientador ${inicio / 12 + 1}`)],
+        total: 30,
+    });
+    renderizarEm('/licenciandos');
+
+    const paginacao = await screen.findByRole('navigation', { name: 'Paginação dos orientadores' });
+    expect(screen.getByText('30 orientadores disponíveis')).toBeInTheDocument();
+    expect(within(paginacao).getByText('Página 1 de 3')).toBeInTheDocument();
+
+    await userEvent.click(within(paginacao).getByRole('button', { name: 'Ir para a página 2' }));
+    expect(await screen.findByRole('heading', { name: 'Orientador 2' })).toBeInTheDocument();
+    expect(api.get).toHaveBeenLastCalledWith('/licenciandos', { params: { limite: 12, inicio: 12 } });
+});
+
+test('falha ao carregar licenciandos permite tentar de novo', async () => {
+    sessaoDeEstudante({ licenciandos: [licenciando(2, 'Maria')] });
+    const respostaPadrao = api.get.getMockImplementation();
+    api.get.mockImplementation((url, config) =>
+        url === '/licenciandos' ? Promise.reject({ request: {} }) : respostaPadrao(url, config),
+    );
+    renderizarEm('/licenciandos');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível conectar ao servidor');
+    api.get.mockImplementation(respostaPadrao);
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+
+    expect(await screen.findByRole('heading', { name: 'Maria' })).toBeInTheDocument();
+});
+
 test('redireciona visitante de rota protegida para o login', async () => {
     renderizarEm('/solicitacoes');
     expect(await screen.findByRole('heading', { name: 'Entrar na Plataforma' })).toBeInTheDocument();
