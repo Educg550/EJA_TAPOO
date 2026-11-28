@@ -21,13 +21,13 @@ Para apontar para outra API, defina `REACT_APP_API_URL` antes de `npm start` ou 
 npm test
 ```
 
-Os testes em `src/App.test.js` substituem o cliente HTTP (`src/services/api.js`) por funções simuladas e cobrem navegação, login, cadastro, sessão e o catálogo de cursos (busca e paginação).
+Os testes em `src/App.test.js` substituem o cliente HTTP (`src/services/api.js`) por funções simuladas e cobrem navegação, login, cadastro, sessão, o catálogo de cursos (busca e paginação) a busca de orientadores (pedido de apoio, estados dos pedidos e paginação), as solicitações dos dois papéis (aceite, recusa, cancelamento, contatos e conflitos) e o perfil do licenciando (edição de disciplinas e disponibilidade).
 
 ## Organização
 
 - `src/routes.jsx`: tabela única de rotas, papéis permitidos e itens do menu.
 - `src/context/AuthContext.jsx`: sessão, login, cadastro e logout.
-- `src/services/api.js`: cliente Axios com token `Bearer`; `src/services/erros.js` traduz erros da API; `src/services/cursos.js` consulta o catálogo e lê o total de `X-Total-Count`.
-- `src/components/`: layout, proteção de rotas e paginação em grupos de cinco páginas (`common/Paginacao.jsx`).
+- `src/services/api.js`: cliente Axios com token `Bearer`; `src/services/erros.js` traduz erros da API; `src/services/cursos.js` consulta o catálogo e lê o total de `X-Total-Count`; `src/services/licenciandos.js` lista orientadores e atualiza o perfil do licenciando; `src/services/solicitacoes.js` lista solicitações, envia, aceita, recusa e cancela pedidos e busca os contatos liberados após o aceite.
+- `src/components/`: layout, proteção de rotas, paginação em grupos de cinco páginas (`common/Paginacao.jsx`), diálogo de confirmação (`common/DialogoConfirmacao.jsx`) e cartão público do licenciando, usado na busca e na prévia do perfil (`licenciandos/CartaoLicenciando.jsx`).
 - `src/pages/`: páginas implementadas. Rotas sem `componente` na tabela exibem uma página provisória.
 - `src/theme/theme.js`: tema acessível.
