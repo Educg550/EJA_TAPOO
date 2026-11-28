@@ -53,7 +53,7 @@ uv run --project backend uvicorn backend.main:app --reload
 | `GET /licenciandos` | Estudante autenticado; nome, disciplinas e disponibilidade, sem e-mail; o cabeçalho `X-Total-Count` informa o total para a paginação |
 | `PUT /licenciandos/me` | Licenciando altera suas disciplinas e disponibilidade |
 | `POST /solicitacoes` | Estudante envia `licenciando_id` |
-| `GET /solicitacoes` | Apenas solicitações do participante autenticado, com nomes dos dois participantes |
+| `GET /solicitacoes` | Apenas solicitações do participante autenticado, com nomes dos dois participantes, das mais recentes para as mais antigas; o cabeçalho `X-Total-Count` informa o total para a paginação |
 | `POST /solicitacoes/{id}/aceitar` | Licenciando destinatário aceita um pedido pendente |
 | `POST /solicitacoes/{id}/recusar` | Licenciando destinatário recusa um pedido pendente |
 | `POST /solicitacoes/{id}/cancelar` | Estudante solicitante cancela um pedido pendente |

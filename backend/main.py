@@ -188,18 +188,35 @@ def solicitar(dados: PedidoApoio, db: DB, usuario: Atual):
     return solicitacao
 
 
-@app.get("/solicitacoes", response_model=list[SolicitacaoSaida])
-def listar_solicitacoes(db: DB, usuario: Atual, limite: Limite = 20, inicio: Inicio = 0):
+@app.get(
+    "/solicitacoes",
+    response_model=list[SolicitacaoSaida],
+    responses={
+        200: {
+            "headers": {
+                "X-Total-Count": {
+                    "description": "Total de solicitações do participante, sem paginação.",
+                    "schema": {"type": "integer"},
+                }
+            }
+        }
+    },
+)
+def listar_solicitacoes(
+    db: DB, usuario: Atual, response: Response, limite: Limite = 20, inicio: Inicio = 0
+):
     exigir(usuario, "consultar_apoio")
+    participante = or_(
+        SolicitacaoApoio.estudante_id == usuario.id,
+        SolicitacaoApoio.licenciando_id == usuario.id,
+    )
+    response.headers["X-Total-Count"] = str(
+        db.scalar(select(func.count(SolicitacaoApoio.id)).where(participante))
+    )
     return db.scalars(
         select(SolicitacaoApoio)
-        .where(
-            or_(
-                SolicitacaoApoio.estudante_id == usuario.id,
-                SolicitacaoApoio.licenciando_id == usuario.id,
-            )
-        )
-        .order_by(SolicitacaoApoio.id)
+        .where(participante)
+        .order_by(SolicitacaoApoio.id.desc())
         .offset(inicio)
         .limit(limite)
     ).all()

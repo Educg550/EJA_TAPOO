@@ -337,6 +337,14 @@
                   "title": "Response Listar Solicitacoes Solicitacoes Get"
                 }
               }
+            },
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total de solicitações do participante, sem paginação.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
             }
           },
           "422": {

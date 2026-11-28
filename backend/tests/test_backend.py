@@ -633,6 +633,18 @@ def test_total_de_licenciandos_no_cabecalho(client):
     assert resposta.headers["X-Total-Count"] == "3"
 
 
+def test_solicitacoes_mais_recentes_primeiro_e_total_no_cabecalho(client):
+    _, aluno = conta(client, "ana")
+    _, outro_aluno = conta(client, "edu")
+    tutores = [conta(client, nome, "licenciando")[0] for nome in ("bia", "caio", "davi")]
+    for tutor in tutores:
+        client.post("/solicitacoes", headers=aluno, json={"licenciando_id": tutor["id"]})
+    client.post("/solicitacoes", headers=outro_aluno, json={"licenciando_id": tutores[0]["id"]})
+    resposta = client.get("/solicitacoes", headers=aluno, params={"limite": 2})
+    assert [pedido["licenciando_nome"] for pedido in resposta.json()] == ["davi", "caio"]
+    assert resposta.headers["X-Total-Count"] == "3"
+
+
 def test_filtros_individuais_e_prazo_de_hoje(client, db):
     gestor = admin(db)
     dados = [
