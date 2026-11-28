@@ -35,3 +35,15 @@ export async function solicitarApoio(licenciandoId) {
     const resposta = await api.post('/solicitacoes', { licenciando_id: licenciandoId });
     return resposta.data;
 }
+
+// `acao`: 'aceitar' ou 'recusar' (licenciando) ou 'cancelar' (estudante). Devolve a solicitação atualizada.
+export async function responderSolicitacao(id, acao) {
+    const resposta = await api.post(`/solicitacoes/${id}/${acao}`);
+    return resposta.data;
+}
+
+// E-mails dos dois participantes, liberados só depois do aceite (GET /solicitacoes/{id}/contatos).
+export async function obterContatos(id) {
+    const resposta = await api.get(`/solicitacoes/${id}/contatos`);
+    return resposta.data;
+}

@@ -9,6 +9,7 @@ import LoginPage from './pages/LoginPage';
 import CadastroPage from './pages/CadastroPage';
 import CursosPage from './pages/CursosPage';
 import LicenciandosPage from './pages/LicenciandosPage';
+import SolicitacoesPage from './pages/SolicitacoesPage';
 
 // Fonte única das rotas: o App monta as rotas e o MainLayout monta o menu a partir desta tabela.
 // `papeis` ausente = rota pública; `menu` ausente = rota fora do menu de navegação.
@@ -50,6 +51,7 @@ const rotas = [
     },
     {
         caminho: '/solicitacoes',
+        componente: SolicitacoesPage,
         papeis: ['estudante', 'licenciando'],
         menu: { texto: 'Minhas Solicitações', icone: <ForumIcon /> },
         titulo: 'Minhas Solicitações de Apoio',
