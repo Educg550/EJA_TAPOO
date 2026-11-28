@@ -10,6 +10,7 @@ import CadastroPage from './pages/CadastroPage';
 import CursosPage from './pages/CursosPage';
 import LicenciandosPage from './pages/LicenciandosPage';
 import SolicitacoesPage from './pages/SolicitacoesPage';
+import MeuPerfilPage from './pages/MeuPerfilPage';
 
 // Fonte única das rotas: o App monta as rotas e o MainLayout monta o menu a partir desta tabela.
 // `papeis` ausente = rota pública; `menu` ausente = rota fora do menu de navegação.
@@ -60,6 +61,7 @@ const rotas = [
     },
     {
         caminho: '/meu-perfil',
+        componente: MeuPerfilPage,
         papeis: ['licenciando'],
         menu: { texto: 'Meu Perfil de Orientador', icone: <PersonIcon /> },
         titulo: 'Meu Perfil de Licenciando',

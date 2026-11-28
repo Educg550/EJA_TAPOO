@@ -12,3 +12,9 @@ export async function listarLicenciandos({ pagina = 0, porPagina = LICENCIANDOS_
         total: Number.isFinite(total) ? total : resposta.data.length,
     };
 }
+
+// Atualiza disciplinas e disponibilidade do licenciando autenticado (PUT /licenciandos/me).
+export async function atualizarMeuPerfil({ disciplinas, disponibilidade }) {
+    const resposta = await api.put('/licenciandos/me', { disciplinas, disponibilidade });
+    return resposta.data;
+}

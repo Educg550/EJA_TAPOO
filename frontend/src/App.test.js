@@ -7,7 +7,7 @@ jest.mock('./services/api', () => ({
     __esModule: true,
     TOKEN_STORAGE_KEY: '@PlataformaEJA:token',
     UNAUTHORIZED_EVENT: 'eja:unauthorized',
-    default: { get: jest.fn(), post: jest.fn(), delete: jest.fn() },
+    default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), delete: jest.fn() },
 }));
 
 const estudante = { id: 1, nome_exibicao: 'Ana', tipo: 'estudante' };
@@ -428,6 +428,78 @@ test('paginação de solicitações pede a página escolhida', async () => {
 
     expect(await screen.findByRole('heading', { name: 'Pessoa 2' })).toBeInTheDocument();
     expect(api.get).toHaveBeenLastCalledWith('/solicitacoes', { params: { limite: 12, inicio: 12 } });
+});
+
+test('perfil do licenciando mostra os dados atuais e a prévia do cartão', async () => {
+    sessao(licenciandaMaria);
+    renderizarEm('/meu-perfil');
+
+    expect(await screen.findByRole('heading', { name: 'Meu Perfil de Licenciando' })).toBeInTheDocument();
+    const disciplinas = screen.getByRole('list', { name: 'Disciplinas em que você orienta' });
+    expect(within(disciplinas).getByText('Matemática')).toBeInTheDocument();
+    expect(within(disciplinas).getByText('Física')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Disponibilidade/)).toHaveValue('Sábados pela manhã');
+    expect(screen.getByRole('heading', { name: 'Maria' })).toBeInTheDocument();
+});
+
+test('licenciando adiciona e remove disciplinas e salva o perfil', async () => {
+    sessao(licenciandaMaria);
+    api.put.mockImplementation((_, dados) => Promise.resolve({ data: { id: 2, nome_exibicao: 'Maria', ...dados } }));
+    renderizarEm('/meu-perfil');
+
+    await userEvent.type(await screen.findByLabelText('Adicionar disciplina'), 'Química{enter}');
+    await userEvent.click(screen.getByTitle('Remover Física'));
+    const disponibilidade = screen.getByLabelText(/Disponibilidade/);
+    await userEvent.clear(disponibilidade);
+    await userEvent.type(disponibilidade, '  Terças à noite ');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+
+    expect(api.put).toHaveBeenCalledWith('/licenciandos/me', {
+        disciplinas: ['Matemática', 'Química'],
+        disponibilidade: 'Terças à noite',
+    });
+    expect(await screen.findByText(/Perfil atualizado/)).toBeInTheDocument();
+});
+
+test('disciplina repetida é recusada e a digitada sem adicionar também é salva', async () => {
+    sessao(licenciandaMaria);
+    api.put.mockImplementation((_, dados) => Promise.resolve({ data: { id: 2, nome_exibicao: 'Maria', ...dados } }));
+    renderizarEm('/meu-perfil');
+
+    const campo = await screen.findByLabelText('Adicionar disciplina');
+    await userEvent.type(campo, 'matemática{enter}');
+    expect(screen.getByText('“matemática” já está na lista.')).toBeInTheDocument();
+
+    await userEvent.clear(campo);
+    await userEvent.type(campo, 'Inglês');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+
+    expect(api.put).toHaveBeenCalledWith('/licenciandos/me', {
+        disciplinas: ['Matemática', 'Física', 'Inglês'],
+        disponibilidade: 'Sábados pela manhã',
+    });
+});
+
+test('perfil sem disciplinas não é enviado', async () => {
+    sessao(licenciandaMaria);
+    renderizarEm('/meu-perfil');
+
+    await userEvent.click(await screen.findByTitle('Remover Matemática'));
+    await userEvent.click(screen.getByTitle('Remover Física'));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Informe pelo menos uma disciplina');
+    expect(api.put).not.toHaveBeenCalled();
+});
+
+test('falha ao salvar o perfil mostra a mensagem da API', async () => {
+    sessao(licenciandaMaria);
+    api.put.mockRejectedValue({ request: {} });
+    renderizarEm('/meu-perfil');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Salvar alterações' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível conectar ao servidor');
 });
 
 test('redireciona visitante de rota protegida para o login', async () => {
