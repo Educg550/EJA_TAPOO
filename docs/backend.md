@@ -50,7 +50,7 @@ uv run --project backend uvicorn backend.main:app --reload
 | `POST /auth/login` | E-mail e senha; retorna token Bearer com validade de 24 horas |
 | `DELETE /auth/sessao` | Invalida o token atual |
 | `GET /usuarios/me` | Dados da própria conta; para licenciandos, também disciplinas e disponibilidade |
-| `GET /licenciandos` | Estudante autenticado; nome, disciplinas e disponibilidade, sem e-mail |
+| `GET /licenciandos` | Estudante autenticado; nome, disciplinas e disponibilidade, sem e-mail; o cabeçalho `X-Total-Count` informa o total para a paginação |
 | `PUT /licenciandos/me` | Licenciando altera suas disciplinas e disponibilidade |
 | `POST /solicitacoes` | Estudante envia `licenciando_id` |
 | `GET /solicitacoes` | Apenas solicitações do participante autenticado, com nomes dos dois participantes |

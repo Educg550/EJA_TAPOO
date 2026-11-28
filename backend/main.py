@@ -145,9 +145,25 @@ def meu_usuario(usuario: Atual):
     return usuario
 
 
-@app.get("/licenciandos", response_model=list[LicenciandoSaida])
-def listar_licenciandos(db: DB, usuario: Atual, limite: Limite = 20, inicio: Inicio = 0):
+@app.get(
+    "/licenciandos",
+    response_model=list[LicenciandoSaida],
+    responses={
+        200: {
+            "headers": {
+                "X-Total-Count": {
+                    "description": "Total de licenciandos cadastrados, sem paginação.",
+                    "schema": {"type": "integer"},
+                }
+            }
+        }
+    },
+)
+def listar_licenciandos(
+    db: DB, usuario: Atual, response: Response, limite: Limite = 20, inicio: Inicio = 0
+):
     exigir(usuario, "solicitar_apoio")
+    response.headers["X-Total-Count"] = str(db.scalar(select(func.count(Licenciando.id))))
     return db.scalars(
         select(Licenciando).order_by(Licenciando.id).offset(inicio).limit(limite)
     ).all()

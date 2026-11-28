@@ -623,6 +623,16 @@ def test_total_de_cursos_no_cabecalho(client, db):
     assert "x-total-count" in cors.headers["Access-Control-Expose-Headers"].lower()
 
 
+def test_total_de_licenciandos_no_cabecalho(client):
+    _, aluno = conta(client, "ana")
+    for nome in ("bia", "caio", "davi"):
+        conta(client, nome, "licenciando")
+    conta(client, "edu")
+    resposta = client.get("/licenciandos", headers=aluno, params={"limite": 1, "inicio": 1})
+    assert [perfil["nome_exibicao"] for perfil in resposta.json()] == ["caio"]
+    assert resposta.headers["X-Total-Count"] == "3"
+
+
 def test_filtros_individuais_e_prazo_de_hoje(client, db):
     gestor = admin(db)
     dados = [
