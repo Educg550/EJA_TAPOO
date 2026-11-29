@@ -7,7 +7,7 @@ jest.mock('./services/api', () => ({
     __esModule: true,
     TOKEN_STORAGE_KEY: '@PlataformaEJA:token',
     UNAUTHORIZED_EVENT: 'eja:unauthorized',
-    default: { get: jest.fn(), post: jest.fn(), delete: jest.fn() },
+    default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), delete: jest.fn() },
 }));
 
 const estudante = { id: 1, nome_exibicao: 'Ana', tipo: 'estudante' };
@@ -136,14 +136,381 @@ test('falha ao carregar cursos permite tentar de novo', async () => {
     expect(await screen.findByRole('heading', { name: 'Excel básico' })).toBeInTheDocument();
 });
 
+function licenciando(id, nome = `Licenciando ${id}`, disciplinas = ['Matemática']) {
+    return { id, nome_exibicao: nome, disciplinas, disponibilidade: 'Sábados pela manhã' };
+}
+
+const licenciandaMaria = {
+    id: 2,
+    nome_exibicao: 'Maria',
+    tipo: 'licenciando',
+    disciplinas: ['Matemática', 'Física'],
+    disponibilidade: 'Sábados pela manhã',
+};
+
+// Página de uma listagem como o Axios entrega: lista no corpo e total no cabeçalho.
+// `lista` pode ser um array ou uma função que recebe os parâmetros da página.
+function paginaDe(lista, params, total) {
+    const itens = typeof lista === 'function' ? lista(params) : lista;
+    return { data: itens, headers: { 'x-total-count': String(total ?? itens.length) } };
+}
+
+// Sessão autenticada com respostas simuladas para os GETs das páginas privadas.
+function sessao(usuario, { licenciandos = [], total, solicitacoes = [], totalSolicitacoes, contatos } = {}) {
+    localStorage.setItem(TOKEN_STORAGE_KEY, 'token-ok');
+    api.get.mockImplementation((url, config) => {
+        if (url === '/usuarios/me') {
+            return Promise.resolve({ data: usuario });
+        }
+        if (url === '/licenciandos') {
+            return Promise.resolve(paginaDe(licenciandos, config.params, total));
+        }
+        if (url === '/solicitacoes') {
+            return Promise.resolve(paginaDe(solicitacoes, config.params, totalSolicitacoes));
+        }
+        if (/^\/solicitacoes\/\d+\/contatos$/.test(url) && contatos) {
+            return Promise.resolve({ data: contatos });
+        }
+        return Promise.reject(new Error(`GET inesperado: ${url}`));
+    });
+}
+
+const sessaoDeEstudante = (opcoes) => sessao(estudante, opcoes);
+
+function pedido(licenciando_id, estado, extras = {}) {
+    return {
+        id: licenciando_id * 10,
+        estudante_id: 1,
+        licenciando_id,
+        estudante_nome: 'Ana',
+        licenciando_nome: `Licenciando ${licenciando_id}`,
+        estado,
+        criada_em: '2026-11-20T14:30:00',
+        ...extras,
+    };
+}
+
+test('lista os licenciandos com disciplinas e disponibilidade', async () => {
+    sessaoDeEstudante({ licenciandos: [licenciando(2, 'Maria', ['Matemática', 'Física'])] });
+    renderizarEm('/licenciandos');
+
+    expect(await screen.findByRole('heading', { name: 'Maria' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Orientadores Acadêmicos (Licenciandos)' })).toBeInTheDocument();
+    expect(screen.getByText('Matemática')).toBeInTheDocument();
+    expect(screen.getByText('Física')).toBeInTheDocument();
+    expect(screen.getByText('Sábados pela manhã')).toBeInTheDocument();
+    expect(screen.getByText('1 orientador disponível')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/licenciandos', { params: { limite: 12, inicio: 0 } });
+    expect(screen.queryByRole('navigation', { name: 'Paginação dos orientadores' })).not.toBeInTheDocument();
+});
+
+test('cartões refletem os pedidos pendentes e aceitos do estudante', async () => {
+    sessaoDeEstudante({
+        licenciandos: [licenciando(2, 'Maria'), licenciando(3, 'João'), licenciando(4, 'Rita')],
+        solicitacoes: [pedido(2, 'pendente'), pedido(3, 'aceita'), pedido(4, 'recusada')],
+    });
+    renderizarEm('/licenciandos');
+
+    expect(await screen.findByText('Pedido enviado, aguardando resposta')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Solicitar apoio de Maria' })).not.toBeInTheDocument();
+    expect(screen.getByText('Apoio aceito')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Ver o contato de João/ })).toHaveAttribute('href', '/solicitacoes');
+    // Depois de uma recusa, o estudante pode pedir de novo.
+    expect(screen.getByRole('button', { name: 'Solicitar apoio de Rita' })).toBeInTheDocument();
+});
+
+test('estudante confirma e envia um pedido de apoio', async () => {
+    sessaoDeEstudante({ licenciandos: [licenciando(2, 'Maria')] });
+    api.post.mockResolvedValue({ data: pedido(2, 'pendente') });
+    renderizarEm('/licenciandos');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Solicitar apoio de Maria' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Enviar pedido de apoio para Maria?' });
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Enviar pedido' }));
+
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes', { licenciando_id: 2 });
+    expect(await screen.findByText(/Pedido enviado para Maria/)).toBeInTheDocument();
+    expect(screen.getByText('Pedido enviado, aguardando resposta')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+test('cancelar a confirmação não envia o pedido', async () => {
+    sessaoDeEstudante({ licenciandos: [licenciando(2, 'Maria')] });
+    renderizarEm('/licenciandos');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Solicitar apoio de Maria' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Voltar' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(api.post).not.toHaveBeenCalled();
+});
+
+test('pedido repetido (409) explica o motivo no diálogo', async () => {
+    sessaoDeEstudante({ licenciandos: [licenciando(2, 'Maria')] });
+    api.post.mockRejectedValue({
+        response: { status: 409, data: { detail: 'Registro duplicado ou relação inválida.' } },
+    });
+    renderizarEm('/licenciandos');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Solicitar apoio de Maria' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Enviar pedido' }));
+
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+        'Você já tem um pedido pendente ou aceito com Maria',
+    );
+});
+
+test('paginação de licenciandos pede a página escolhida', async () => {
+    sessaoDeEstudante({
+        licenciandos: ({ inicio }) => [licenciando(inicio + 1, `Orientador ${inicio / 12 + 1}`)],
+        total: 30,
+    });
+    renderizarEm('/licenciandos');
+
+    const paginacao = await screen.findByRole('navigation', { name: 'Paginação dos orientadores' });
+    expect(screen.getByText('30 orientadores disponíveis')).toBeInTheDocument();
+    expect(within(paginacao).getByText('Página 1 de 3')).toBeInTheDocument();
+
+    await userEvent.click(within(paginacao).getByRole('button', { name: 'Ir para a página 2' }));
+    expect(await screen.findByRole('heading', { name: 'Orientador 2' })).toBeInTheDocument();
+    expect(api.get).toHaveBeenLastCalledWith('/licenciandos', { params: { limite: 12, inicio: 12 } });
+});
+
+test('falha ao carregar licenciandos permite tentar de novo', async () => {
+    sessaoDeEstudante({ licenciandos: [licenciando(2, 'Maria')] });
+    const respostaPadrao = api.get.getMockImplementation();
+    api.get.mockImplementation((url, config) =>
+        url === '/licenciandos' ? Promise.reject({ request: {} }) : respostaPadrao(url, config),
+    );
+    renderizarEm('/licenciandos');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível conectar ao servidor');
+    api.get.mockImplementation(respostaPadrao);
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+
+    expect(await screen.findByRole('heading', { name: 'Maria' })).toBeInTheDocument();
+});
+
+test('estudante vê suas solicitações com o estado de cada uma', async () => {
+    sessaoDeEstudante({
+        solicitacoes: [
+            pedido(2, 'pendente', { licenciando_nome: 'Maria' }),
+            pedido(3, 'aceita', { licenciando_nome: 'João' }),
+            pedido(4, 'recusada', { licenciando_nome: 'Rita' }),
+            pedido(5, 'cancelada', { licenciando_nome: 'Paulo' }),
+        ],
+    });
+    renderizarEm('/solicitacoes');
+
+    expect(await screen.findByRole('heading', { name: 'Maria' })).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/solicitacoes', { params: { limite: 12, inicio: 0 } });
+    expect(screen.getByText('4 solicitações, das mais recentes para as mais antigas')).toBeInTheDocument();
+    expect(screen.getByText('Aguardando a resposta de Maria.')).toBeInTheDocument();
+    expect(screen.getByText('Aguardando resposta')).toBeInTheDocument();
+    expect(screen.getByText('Aceita')).toBeInTheDocument();
+    expect(screen.getByText('Recusada')).toBeInTheDocument();
+    expect(screen.getByText('Cancelada')).toBeInTheDocument();
+    expect(screen.getAllByText('Enviado em 20/11/2026')).toHaveLength(4);
+    expect(screen.getByRole('button', { name: 'Cancelar pedido' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ver o e-mail de João' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Buscar outro orientador' })).toHaveAttribute('href', '/licenciandos');
+    expect(screen.queryByRole('button', { name: /Aceitar/ })).not.toBeInTheDocument();
+});
+
+test('estudante sem pedidos é levado à busca de orientadores', async () => {
+    sessaoDeEstudante();
+    renderizarEm('/solicitacoes');
+
+    expect(await screen.findByText('Você ainda não enviou nenhum pedido de apoio.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Buscar orientadores' })).toHaveAttribute('href', '/licenciandos');
+});
+
+test('estudante vê o e-mail do licenciando depois do aceite', async () => {
+    sessaoDeEstudante({
+        solicitacoes: [pedido(3, 'aceita', { licenciando_nome: 'João' })],
+        contatos: { estudante_email: 'ana@example.com', licenciando_email: 'joao@example.com' },
+    });
+    renderizarEm('/solicitacoes');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver o e-mail de João' }));
+
+    expect(api.get).toHaveBeenCalledWith('/solicitacoes/30/contatos');
+    expect(await screen.findByRole('link', { name: 'joao@example.com' })).toHaveAttribute(
+        'href',
+        'mailto:joao@example.com',
+    );
+    expect(screen.queryByText('ana@example.com')).not.toBeInTheDocument();
+});
+
+test('estudante cancela um pedido pendente', async () => {
+    sessaoDeEstudante({ solicitacoes: [pedido(2, 'pendente', { licenciando_nome: 'Maria' })] });
+    api.post.mockResolvedValue({ data: pedido(2, 'cancelada', { licenciando_nome: 'Maria' }) });
+    renderizarEm('/solicitacoes');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar pedido' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Cancelar o pedido para Maria?' });
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar pedido' }));
+
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes/20/cancelar');
+    expect(await screen.findByText('Pedido para Maria cancelado.')).toBeInTheDocument();
+    expect(screen.getByText('Você cancelou este pedido.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Cancelar pedido' })).not.toBeInTheDocument();
+});
+
+test('licenciando aceita um pedido e vê o e-mail do estudante', async () => {
+    sessao(licenciandaMaria, {
+        solicitacoes: [pedido(2, 'pendente')],
+        contatos: { estudante_email: 'ana@example.com', licenciando_email: 'maria@example.com' },
+    });
+    api.post.mockResolvedValue({ data: pedido(2, 'aceita') });
+    renderizarEm('/solicitacoes');
+
+    expect(await screen.findByText(/Ana pediu sua orientação/)).toBeInTheDocument();
+    expect(screen.getByText('Pedido recebido de')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Aceitar o pedido de Ana' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Aceitar o pedido de Ana?' });
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Aceitar pedido' }));
+
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes/20/aceitar');
+    expect(await screen.findByRole('link', { name: 'ana@example.com' })).toHaveAttribute(
+        'href',
+        'mailto:ana@example.com',
+    );
+    expect(screen.getByText('Aceita')).toBeInTheDocument();
+});
+
+test('licenciando recusa um pedido', async () => {
+    sessao(licenciandaMaria, { solicitacoes: [pedido(2, 'pendente')] });
+    api.post.mockResolvedValue({ data: pedido(2, 'recusada') });
+    renderizarEm('/solicitacoes');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Recusar o pedido de Ana' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Recusar pedido' }));
+
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes/20/recusar');
+    expect(await screen.findByText('Você recusou este pedido.')).toBeInTheDocument();
+});
+
+test('licenciando sem pedidos é levado ao próprio perfil', async () => {
+    sessao(licenciandaMaria);
+    renderizarEm('/solicitacoes');
+
+    expect(await screen.findByText(/Você ainda não recebeu pedidos de apoio/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Editar meu perfil' })).toHaveAttribute('href', '/meu-perfil');
+});
+
+test('pedido já respondido (409) avisa e recarrega a lista', async () => {
+    sessao(licenciandaMaria, { solicitacoes: [pedido(2, 'pendente')] });
+    api.post.mockRejectedValue({ response: { status: 409, data: { detail: 'Somente solicitações pendentes.' } } });
+    renderizarEm('/solicitacoes');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Aceitar o pedido de Ana' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Aceitar pedido' }));
+
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+        'Este pedido já foi respondido ou cancelado',
+    );
+    await waitFor(() => expect(api.get.mock.calls.filter(([url]) => url === '/solicitacoes')).toHaveLength(2));
+});
+
+test('paginação de solicitações pede a página escolhida', async () => {
+    sessaoDeEstudante({
+        solicitacoes: ({ inicio }) => [
+            pedido(inicio + 1, 'pendente', { licenciando_nome: `Pessoa ${inicio / 12 + 1}` }),
+        ],
+        totalSolicitacoes: 13,
+    });
+    renderizarEm('/solicitacoes');
+
+    const paginacao = await screen.findByRole('navigation', { name: 'Paginação das solicitações' });
+    await userEvent.click(within(paginacao).getByRole('button', { name: 'Ir para a página 2' }));
+
+    expect(await screen.findByRole('heading', { name: 'Pessoa 2' })).toBeInTheDocument();
+    expect(api.get).toHaveBeenLastCalledWith('/solicitacoes', { params: { limite: 12, inicio: 12 } });
+});
+
+test('perfil do licenciando mostra os dados atuais e a prévia do cartão', async () => {
+    sessao(licenciandaMaria);
+    renderizarEm('/meu-perfil');
+
+    expect(await screen.findByRole('heading', { name: 'Meu Perfil de Licenciando' })).toBeInTheDocument();
+    const disciplinas = screen.getByRole('list', { name: 'Disciplinas em que você orienta' });
+    expect(within(disciplinas).getByText('Matemática')).toBeInTheDocument();
+    expect(within(disciplinas).getByText('Física')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Disponibilidade/)).toHaveValue('Sábados pela manhã');
+    expect(screen.getByRole('heading', { name: 'Maria' })).toBeInTheDocument();
+});
+
+test('licenciando adiciona e remove disciplinas e salva o perfil', async () => {
+    sessao(licenciandaMaria);
+    api.put.mockImplementation((_, dados) => Promise.resolve({ data: { id: 2, nome_exibicao: 'Maria', ...dados } }));
+    renderizarEm('/meu-perfil');
+
+    await userEvent.type(await screen.findByLabelText('Adicionar disciplina'), 'Química{enter}');
+    await userEvent.click(screen.getByTitle('Remover Física'));
+    const disponibilidade = screen.getByLabelText(/Disponibilidade/);
+    await userEvent.clear(disponibilidade);
+    await userEvent.type(disponibilidade, '  Terças à noite ');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+
+    expect(api.put).toHaveBeenCalledWith('/licenciandos/me', {
+        disciplinas: ['Matemática', 'Química'],
+        disponibilidade: 'Terças à noite',
+    });
+    expect(await screen.findByText(/Perfil atualizado/)).toBeInTheDocument();
+});
+
+test('disciplina repetida é recusada e a digitada sem adicionar também é salva', async () => {
+    sessao(licenciandaMaria);
+    api.put.mockImplementation((_, dados) => Promise.resolve({ data: { id: 2, nome_exibicao: 'Maria', ...dados } }));
+    renderizarEm('/meu-perfil');
+
+    const campo = await screen.findByLabelText('Adicionar disciplina');
+    await userEvent.type(campo, 'matemática{enter}');
+    expect(screen.getByText('“matemática” já está na lista.')).toBeInTheDocument();
+
+    await userEvent.clear(campo);
+    await userEvent.type(campo, 'Inglês');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+
+    expect(api.put).toHaveBeenCalledWith('/licenciandos/me', {
+        disciplinas: ['Matemática', 'Física', 'Inglês'],
+        disponibilidade: 'Sábados pela manhã',
+    });
+});
+
+test('perfil sem disciplinas não é enviado', async () => {
+    sessao(licenciandaMaria);
+    renderizarEm('/meu-perfil');
+
+    await userEvent.click(await screen.findByTitle('Remover Matemática'));
+    await userEvent.click(screen.getByTitle('Remover Física'));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Informe pelo menos uma disciplina');
+    expect(api.put).not.toHaveBeenCalled();
+});
+
+test('falha ao salvar o perfil mostra a mensagem da API', async () => {
+    sessao(licenciandaMaria);
+    api.put.mockRejectedValue({ request: {} });
+    renderizarEm('/meu-perfil');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Salvar alterações' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível conectar ao servidor');
+});
+
 test('redireciona visitante de rota protegida para o login', async () => {
     renderizarEm('/solicitacoes');
     expect(await screen.findByRole('heading', { name: 'Entrar na Plataforma' })).toBeInTheDocument();
 });
 
 test('após o login, volta para a página protegida que foi pedida', async () => {
+    sessaoDeEstudante();
+    localStorage.clear();
     api.post.mockResolvedValue({ data: { access_token: 'token-ok' } });
-    api.get.mockResolvedValue({ data: estudante });
     renderizarEm('/solicitacoes');
 
     await userEvent.type(await screen.findByLabelText(/E-mail/), 'ana@example.com');
@@ -166,8 +533,9 @@ test('credenciais incorretas mostram a mensagem da API', async () => {
 });
 
 test('falha temporária ao verificar a sessão mantém o token e permite tentar de novo', async () => {
+    sessaoDeEstudante();
     localStorage.setItem(TOKEN_STORAGE_KEY, 'token-salvo');
-    api.get.mockRejectedValueOnce({ request: {} }).mockResolvedValueOnce({ data: estudante });
+    api.get.mockRejectedValueOnce({ request: {} });
     renderizarEm('/solicitacoes');
 
     await userEvent.click(await screen.findByRole('button', { name: 'Tentar novamente' }));

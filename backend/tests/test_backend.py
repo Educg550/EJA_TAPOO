@@ -623,6 +623,28 @@ def test_total_de_cursos_no_cabecalho(client, db):
     assert "x-total-count" in cors.headers["Access-Control-Expose-Headers"].lower()
 
 
+def test_total_de_licenciandos_no_cabecalho(client):
+    _, aluno = conta(client, "ana")
+    for nome in ("bia", "caio", "davi"):
+        conta(client, nome, "licenciando")
+    conta(client, "edu")
+    resposta = client.get("/licenciandos", headers=aluno, params={"limite": 1, "inicio": 1})
+    assert [perfil["nome_exibicao"] for perfil in resposta.json()] == ["caio"]
+    assert resposta.headers["X-Total-Count"] == "3"
+
+
+def test_solicitacoes_mais_recentes_primeiro_e_total_no_cabecalho(client):
+    _, aluno = conta(client, "ana")
+    _, outro_aluno = conta(client, "edu")
+    tutores = [conta(client, nome, "licenciando")[0] for nome in ("bia", "caio", "davi")]
+    for tutor in tutores:
+        client.post("/solicitacoes", headers=aluno, json={"licenciando_id": tutor["id"]})
+    client.post("/solicitacoes", headers=outro_aluno, json={"licenciando_id": tutores[0]["id"]})
+    resposta = client.get("/solicitacoes", headers=aluno, params={"limite": 2})
+    assert [pedido["licenciando_nome"] for pedido in resposta.json()] == ["davi", "caio"]
+    assert resposta.headers["X-Total-Count"] == "3"
+
+
 def test_filtros_individuais_e_prazo_de_hoje(client, db):
     gestor = admin(db)
     dados = [

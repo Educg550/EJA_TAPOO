@@ -183,6 +183,14 @@
                   "title": "Response Listar Licenciandos Licenciandos Get"
                 }
               }
+            },
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total de licenciandos cadastrados, sem paginação.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
             }
           },
           "422": {
@@ -327,6 +335,14 @@
                     "$ref": "#/components/schemas/SolicitacaoSaida"
                   },
                   "title": "Response Listar Solicitacoes Solicitacoes Get"
+                }
+              }
+            },
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total de solicitações do participante, sem paginação.",
+                "schema": {
+                  "type": "integer"
                 }
               }
             }

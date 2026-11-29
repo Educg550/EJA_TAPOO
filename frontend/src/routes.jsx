@@ -8,6 +8,9 @@ import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import LoginPage from './pages/LoginPage';
 import CadastroPage from './pages/CadastroPage';
 import CursosPage from './pages/CursosPage';
+import LicenciandosPage from './pages/LicenciandosPage';
+import SolicitacoesPage from './pages/SolicitacoesPage';
+import MeuPerfilPage from './pages/MeuPerfilPage';
 
 // Fonte única das rotas: o App monta as rotas e o MainLayout monta o menu a partir desta tabela.
 // `papeis` ausente = rota pública; `menu` ausente = rota fora do menu de navegação.
@@ -41,6 +44,7 @@ const rotas = [
     },
     {
         caminho: '/licenciandos',
+        componente: LicenciandosPage,
         papeis: ['estudante'],
         menu: { texto: 'Buscar Orientadores', icone: <PeopleIcon /> },
         titulo: 'Orientadores Acadêmicos (Licenciandos)',
@@ -48,6 +52,7 @@ const rotas = [
     },
     {
         caminho: '/solicitacoes',
+        componente: SolicitacoesPage,
         papeis: ['estudante', 'licenciando'],
         menu: { texto: 'Minhas Solicitações', icone: <ForumIcon /> },
         titulo: 'Minhas Solicitações de Apoio',
@@ -56,6 +61,7 @@ const rotas = [
     },
     {
         caminho: '/meu-perfil',
+        componente: MeuPerfilPage,
         papeis: ['licenciando'],
         menu: { texto: 'Meu Perfil de Orientador', icone: <PersonIcon /> },
         titulo: 'Meu Perfil de Licenciando',
