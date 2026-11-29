@@ -2,9 +2,7 @@ import api from './api';
 
 export const SOLICITACOES_POR_PAGINA = 12;
 
-// O backend aceita até 100 itens por página. A lista vem das mais recentes para as mais antigas,
-// então os pedidos ativos (pendentes ou aceitos) tendem a estar nesta primeira página.
-const LIMITE_PEDIDOS_ATIVOS = 100;
+const PEDIDOS_POR_PAGINA = 100;
 
 // Lista uma página das solicitações do participante autenticado (GET /solicitacoes).
 // `pagina` começa em 0. O total vem no cabeçalho X-Total-Count; sem ele, cai para o tamanho da página.
@@ -20,13 +18,19 @@ export async function listarSolicitacoes({ pagina = 0, porPagina = SOLICITACOES_
 // Mapa licenciando_id → estado do pedido ativo (pendente ou aceita) do estudante autenticado.
 // Recusas e cancelamentos não entram: depois deles, o estudante pode pedir apoio de novo.
 export async function listarPedidosAtivos() {
-    const { solicitacoes } = await listarSolicitacoes({ porPagina: LIMITE_PEDIDOS_ATIVOS });
     const ativos = {};
-    solicitacoes
-        .filter(({ estado }) => estado === 'pendente' || estado === 'aceita')
-        .forEach(({ licenciando_id, estado }) => {
-            ativos[licenciando_id] = estado;
-        });
+    let total = 0;
+    for (let pagina = 0; pagina === 0 || pagina * PEDIDOS_POR_PAGINA < total; pagina += 1) {
+        const resultado = await listarSolicitacoes({ pagina, porPagina: PEDIDOS_POR_PAGINA });
+        if (pagina === 0) {
+            total = resultado.total;
+        }
+        for (const { licenciando_id, estado } of resultado.solicitacoes) {
+            if (estado === 'pendente' || estado === 'aceita') {
+                ativos[licenciando_id] = estado;
+            }
+        }
+    }
     return ativos;
 }
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Alert, Box, Button, Chip, CircularProgress, Grid, Paper, Snackbar, Typography } from '@mui/material';
 import SendIcon from '@mui/icons-material/Send';
@@ -12,7 +12,7 @@ import { listarPedidosAtivos, solicitarApoio } from '../services/solicitacoes';
 import { extrairMensagemErro } from '../services/erros';
 
 // Ação do cartão conforme o pedido ativo do estudante com este licenciando.
-function AcaoDoCartao({ licenciando, estado, onSolicitar }) {
+function AcaoDoCartao({ licenciando, estado, carregandoPedidos, onSolicitar }) {
     if (estado === 'pendente') {
         return (
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
@@ -49,6 +49,7 @@ function AcaoDoCartao({ licenciando, estado, onSolicitar }) {
         <Button
             variant="contained"
             endIcon={<SendIcon />}
+            disabled={carregandoPedidos}
             onClick={() => onSolicitar(licenciando)}
             aria-label={`Solicitar apoio de ${licenciando.nome_exibicao}`}
         >
@@ -66,6 +67,8 @@ export default function LicenciandosPage() {
     const [tentativa, setTentativa] = useState(0);
 
     const [pedidosAtivos, setPedidosAtivos] = useState({});
+    const [carregandoPedidos, setCarregandoPedidos] = useState(true);
+    const [tentativaPedidos, setTentativaPedidos] = useState(0);
     // A seleção fica guardada depois de fechar para o título não sumir durante a animação.
     const [selecionado, setSelecionado] = useState(null);
     const [dialogoAberto, setDialogoAberto] = useState(false);
@@ -101,14 +104,25 @@ export default function LicenciandosPage() {
         };
     }, [pagina, tentativa]);
 
-    // O estado dos pedidos só ajusta os botões; se falhar, o backend ainda impede pedidos repetidos.
-    const atualizarPedidos = useCallback(() => {
+    useEffect(() => {
+        let ativo = true;
+        setCarregandoPedidos(true);
         listarPedidosAtivos()
-            .then(setPedidosAtivos)
-            .catch(() => {});
-    }, []);
-
-    useEffect(atualizarPedidos, [atualizarPedidos, tentativa]);
+            .then((pedidos) => {
+                if (ativo) {
+                    setPedidosAtivos(pedidos);
+                }
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (ativo) {
+                    setCarregandoPedidos(false);
+                }
+            });
+        return () => {
+            ativo = false;
+        };
+    }, [tentativa, tentativaPedidos]);
 
     const mudarPagina = (novaPagina) => {
         setPagina(novaPagina);
@@ -136,7 +150,7 @@ export default function LicenciandosPage() {
                 setErroEnvio(
                     `Você já tem um pedido pendente ou aceito com ${selecionado.nome_exibicao}. Veja em “Minhas Solicitações”.`,
                 );
-                atualizarPedidos();
+                setTentativaPedidos((n) => n + 1);
             } else {
                 setErroEnvio(extrairMensagemErro(error ?? {}));
             }
@@ -199,6 +213,7 @@ export default function LicenciandosPage() {
                                             <AcaoDoCartao
                                                 licenciando={licenciando}
                                                 estado={pedidosAtivos[licenciando.id]}
+                                                carregandoPedidos={carregandoPedidos}
                                                 onSolicitar={abrirConfirmacao}
                                             />
                                         }

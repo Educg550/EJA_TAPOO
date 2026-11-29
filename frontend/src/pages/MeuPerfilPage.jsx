@@ -140,6 +140,7 @@ export default function MeuPerfilPage() {
                             <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
                                 <TextField
                                     label="Adicionar disciplina"
+                                    disabled={salvando}
                                     value={novaDisciplina}
                                     onChange={(e) => {
                                         setNovaDisciplina(e.target.value);
@@ -156,7 +157,7 @@ export default function MeuPerfilPage() {
                                     size="large"
                                     startIcon={<AddIcon />}
                                     onClick={adicionarDisciplina}
-                                    disabled={!novaDisciplina.trim()}
+                                    disabled={salvando || !novaDisciplina.trim()}
                                     sx={{ mt: 0.5 }}
                                 >
                                     Adicionar
@@ -181,7 +182,7 @@ export default function MeuPerfilPage() {
                                             <Chip
                                                 label={disciplina}
                                                 color="primary"
-                                                onDelete={() => removerDisciplina(disciplina)}
+                                                onDelete={salvando ? undefined : () => removerDisciplina(disciplina)}
                                                 deleteIcon={<CancelIcon titleAccess={`Remover ${disciplina}`} />}
                                             />
                                         </li>
@@ -192,6 +193,7 @@ export default function MeuPerfilPage() {
 
                         <TextField
                             label="Disponibilidade"
+                            disabled={salvando}
                             required
                             multiline
                             minRows={3}

@@ -219,6 +219,21 @@ test('cartões refletem os pedidos pendentes e aceitos do estudante', async () =
     expect(screen.getByRole('button', { name: 'Solicitar apoio de Rita' })).toBeInTheDocument();
 });
 
+test('cartão reconhece pedido aceito depois dos cem pedidos mais recentes', async () => {
+    const historico = Array.from({ length: 100 }, (_, i) => pedido(i + 3, 'cancelada'));
+    historico.push(pedido(2, 'aceita'));
+    sessaoDeEstudante({
+        licenciandos: [licenciando(2, 'Maria')],
+        solicitacoes: ({ inicio, limite }) => historico.slice(inicio, inicio + limite),
+        totalSolicitacoes: historico.length,
+    });
+    renderizarEm('/licenciandos');
+
+    expect(await screen.findByText('Apoio aceito')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Solicitar apoio de Maria' })).not.toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/solicitacoes', { params: { limite: 100, inicio: 100 } });
+});
+
 test('estudante confirma e envia um pedido de apoio', async () => {
     sessaoDeEstudante({ licenciandos: [licenciando(2, 'Maria')] });
     api.post.mockResolvedValue({ data: pedido(2, 'pendente') });
@@ -459,6 +474,29 @@ test('licenciando adiciona e remove disciplinas e salva o perfil', async () => {
         disponibilidade: 'Terças à noite',
     });
     expect(await screen.findByText(/Perfil atualizado/)).toBeInTheDocument();
+});
+
+test('perfil impede edições enquanto a gravação está em andamento', async () => {
+    sessao(licenciandaMaria);
+    let concluir;
+    api.put.mockReturnValue(
+        new Promise((resolve) => {
+            concluir = resolve;
+        }),
+    );
+    renderizarEm('/meu-perfil');
+
+    const salvar = await screen.findByRole('button', { name: 'Salvar alterações' });
+    await userEvent.click(salvar);
+
+    expect(screen.getByLabelText('Adicionar disciplina')).toBeDisabled();
+    expect(screen.getByLabelText(/Disponibilidade/)).toBeDisabled();
+    expect(screen.queryByTitle('Remover Física')).not.toBeInTheDocument();
+
+    concluir({ data: licenciandaMaria });
+    expect(await screen.findByRole('button', { name: 'Salvar alterações' })).toBeEnabled();
+    expect(screen.getByLabelText(/Disponibilidade/)).toBeEnabled();
+    expect(screen.getByTitle('Remover Física')).toBeInTheDocument();
 });
 
 test('disciplina repetida é recusada e a digitada sem adicionar também é salva', async () => {
