@@ -1,24 +1,11 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { ThemeProvider, CssBaseline, Paper, Typography } from '@mui/material';
+import { ThemeProvider, CssBaseline } from '@mui/material';
 import theme from './theme/theme';
 import { AuthProvider } from './context/AuthContext';
 import MainLayout from './components/layout/MainLayout';
 import ProtectedRoute from './components/common/ProtectedRoute';
 import rotas from './routes';
-
-function PlaceholderPage({ titulo, descricao }) {
-  return (
-    <Paper elevation={1} sx={{ p: 4 }}>
-      <Typography variant="h2" gutterBottom>
-        {titulo}
-      </Typography>
-      <Typography variant="body1" color="text.secondary">
-        {descricao}
-      </Typography>
-    </Paper>
-  );
-}
 
 export default function App() {
   return (
@@ -30,8 +17,8 @@ export default function App() {
             <Route element={<MainLayout />}>
               <Route index element={<Navigate to="/cursos" replace />} />
 
-              {rotas.map(({ caminho, papeis, componente: Componente, titulo, descricao }) => {
-                const pagina = Componente ? <Componente /> : <PlaceholderPage titulo={titulo} descricao={descricao} />;
+              {rotas.map(({ caminho, papeis, componente: Componente }) => {
+                const pagina = <Componente />;
                 return (
                   <Route
                     key={caminho}

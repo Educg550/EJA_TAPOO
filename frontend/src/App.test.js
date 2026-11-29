@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import api, { TOKEN_STORAGE_KEY } from './services/api';
@@ -601,4 +601,161 @@ test('conta criada com falha no login automático orienta a entrar manualmente',
     await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
 
     expect(await screen.findByText(/Sua conta foi criada/)).toBeInTheDocument();
+});
+
+const dadosVaga = {
+    titulo: 'Auxiliar de padaria',
+    empresa: 'Padaria Central',
+    cidade: 'São Paulo',
+    uf: 'SP',
+    area_trabalho: 'Alimentação',
+    escolaridade_minima: null,
+    url_candidatura: 'https://example.com/vaga',
+    contato_candidatura: null,
+    inscricoes_ate: null,
+    ativa: true,
+};
+
+test('visitante pagina, combina filtros de vagas e volta à primeira página ao limpar', async () => {
+    api.get.mockImplementation((url, { params } = {}) => {
+        if (url === '/localidades/ufs') {
+            return Promise.resolve({ data: [{ id: 35, sigla: 'SP', nome: 'São Paulo' }] });
+        }
+        if (url === '/localidades/ufs/SP/municipios') {
+            return Promise.resolve({ data: [{ id: 3550308, nome: 'São Paulo' }] });
+        }
+        if (url === '/vagas') {
+            if (params.escolaridade_desconhecida) {
+                return Promise.resolve({ data: [{ ...dadosVaga, id: 1, contato_candidatura: 'RH da padaria' }] });
+            }
+            if (params.escolaridade) return Promise.resolve({ data: [] });
+            const vagas = Array.from({ length: 13 }, (_, i) => ({
+                ...dadosVaga, id: i + 1, titulo: `Vaga ${i + 1}`,
+            }));
+            return Promise.resolve({ data: vagas.slice(params.inicio, params.inicio + params.limite) });
+        }
+        return Promise.reject(new Error(`GET inesperado: ${url}`));
+    });
+    renderizarEm('/vagas');
+
+    expect(await screen.findByRole('heading', { name: 'Vaga 1' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Vaga 13' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Próxima' }));
+    expect(await screen.findByRole('heading', { name: 'Vaga 13' })).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/vagas', { params: { limite: 13, inicio: 12 } });
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled();
+
+    const uf = screen.getByLabelText('UF');
+    const municipio = screen.getByLabelText('Município');
+    const area = screen.getByLabelText('Área de trabalho');
+    const escolaridade = screen.getByLabelText('Escolaridade mínima');
+    expect(document.getElementById(uf.getAttribute('list')).options[0]).toHaveValue('SP');
+    fireEvent.change(uf, { target: { value: 'sp' } });
+    await waitFor(() => {
+        expect(document.getElementById(municipio.getAttribute('list')).options[0]).toHaveValue('São Paulo');
+    });
+    fireEvent.change(municipio, { target: { value: 'São Paulo' } });
+    fireEvent.change(area, { target: { value: ' Alimentação ' } });
+    fireEvent.change(escolaridade, { target: { value: 'desconhecida' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar vagas' }));
+
+    expect(await screen.findByRole('heading', { name: dadosVaga.titulo })).toBeInTheDocument();
+    expect(api.get).toHaveBeenLastCalledWith('/vagas', {
+        params: { limite: 13, inicio: 0, uf: 'SP', cidade: 'São Paulo', area_trabalho: 'Alimentação', escolaridade_desconhecida: true },
+    });
+    expect(screen.getByText(/Contato para candidatura: RH da padaria/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Candidatar-se à vaga/ })).toHaveAttribute('href', dadosVaga.url_candidatura);
+
+    fireEvent.change(escolaridade, { target: { value: 'sem_exigencia' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar vagas' }));
+    expect(await screen.findByText('Nenhuma vaga encontrada.')).toBeInTheDocument();
+    expect(api.get).toHaveBeenLastCalledWith('/vagas', {
+        params: { limite: 13, inicio: 0, uf: 'SP', cidade: 'São Paulo', area_trabalho: 'Alimentação', escolaridade: 'sem_exigencia' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(await screen.findByRole('heading', { name: 'Vaga 1' })).toBeInTheDocument();
+    expect(api.get).toHaveBeenLastCalledWith('/vagas', { params: { limite: 13, inicio: 0 } });
+    for (const campo of [uf, municipio, area, escolaridade]) expect(campo).toHaveValue('');
+    expect(api.get.mock.calls.map(([url]) => url)).not.toContain('/usuarios/me');
+}, 15000);
+
+test('administrador cadastra, edita e encerra uma vaga mantendo o registro no histórico', async () => {
+    let registro;
+    localStorage.setItem(TOKEN_STORAGE_KEY, 'token-admin');
+    api.get.mockImplementation(async (url) => {
+        if (url === '/usuarios/me') return { data: { id: 3, nome_exibicao: 'Admin', tipo: 'administrador' } };
+        if (url === '/admin/vagas') return { data: registro ? [registro] : [] };
+        if (url.startsWith('/localidades/')) return { data: [] };
+        throw new Error(`GET inesperado: ${url}`);
+    });
+    api.post.mockImplementation(async (_, dados) => {
+        registro = { ...dados, id: 7 };
+        return { data: registro };
+    });
+    api.put.mockImplementation(async (_, dados) => {
+        registro = { ...dados, id: 7 };
+        return { data: registro };
+    });
+    api.delete.mockRejectedValueOnce({ request: {} }).mockImplementationOnce(async () => {
+        registro = { ...registro, ativa: false };
+        return { status: 204 };
+    });
+
+    renderizarEm('/admin/vagas');
+    fireEvent.click(await screen.findByRole('button', { name: 'Cadastrar vaga' }));
+    const cadastro = within(screen.getByRole('dialog', { name: 'Cadastrar vaga' }));
+    for (const [rotulo, valor] of [
+        [/Título/, dadosVaga.titulo], [/Empresa/, dadosVaga.empresa], [/Área de trabalho/, dadosVaga.area_trabalho],
+        [/UF/, dadosVaga.uf], [/Município/, dadosVaga.cidade],
+    ]) {
+        fireEvent.change(cadastro.getByLabelText(rotulo), { target: { value: valor } });
+    }
+    fireEvent.click(cadastro.getByRole('button', { name: 'Salvar vaga' }));
+    expect(await cadastro.findByRole('alert')).toHaveTextContent('Informe um link ou um contato');
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.change(cadastro.getByLabelText('Link para candidatura'), { target: { value: dadosVaga.url_candidatura } });
+    fireEvent.click(cadastro.getByRole('button', { name: 'Salvar vaga' }));
+    expect(await screen.findByRole('heading', { name: dadosVaga.titulo })).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledWith('/vagas', dadosVaga);
+
+    fireEvent.click(screen.getByRole('button', { name: `Editar vaga ${dadosVaga.titulo}` }));
+    const edicao = within(screen.getByRole('dialog', { name: 'Editar vaga' }));
+    expect(edicao.getByLabelText(/Município/)).toHaveValue(dadosVaga.cidade);
+    expect(edicao.getByLabelText('Link para candidatura')).toHaveValue(dadosVaga.url_candidatura);
+    fireEvent.change(edicao.getByLabelText('Escolaridade mínima'), { target: { value: 'sem_exigencia' } });
+    fireEvent.click(edicao.getByRole('button', { name: 'Salvar vaga' }));
+    expect(await screen.findByText('Escolaridade: Sem exigência')).toBeInTheDocument();
+    expect(api.put).toHaveBeenCalledWith('/vagas/7', { ...dadosVaga, escolaridade_minima: 'sem_exigencia' });
+
+    fireEvent.click(await screen.findByRole('button', { name: `Encerrar vaga ${dadosVaga.titulo}` }));
+    const confirmacao = within(screen.getByRole('dialog', { name: /Encerrar a vaga/ }));
+    expect(api.delete).not.toHaveBeenCalled();
+    fireEvent.click(confirmacao.getByRole('button', { name: 'Encerrar vaga' }));
+    expect(await confirmacao.findByRole('alert')).toHaveTextContent('Não foi possível conectar ao servidor');
+    fireEvent.click(confirmacao.getByRole('button', { name: 'Encerrar vaga' }));
+    expect(await screen.findByText('Encerrada')).toBeInTheDocument();
+    expect(api.delete).toHaveBeenLastCalledWith('/vagas/7');
+    expect(await screen.findByRole('heading', { name: dadosVaga.titulo })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Encerrar vaga ${dadosVaga.titulo}` })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: `Editar vaga ${dadosVaga.titulo}` }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Editar vaga' })).getByRole('button', { name: 'Salvar vaga' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByText('Encerrada')).toBeInTheDocument();
+    expect(api.put).toHaveBeenLastCalledWith('/vagas/7', {
+        ...dadosVaga, ativa: false, escolaridade_minima: 'sem_exigencia',
+    });
+}, 15000);
+
+test('gestão de vagas exige login e perfil de administrador', async () => {
+    const visitante = renderizarEm('/admin/vagas');
+    expect(await screen.findByRole('heading', { name: 'Entrar na Plataforma' })).toBeInTheDocument();
+    visitante.unmount();
+
+    sessaoDeEstudante();
+    renderizarEm('/admin/vagas');
+    expect(await screen.findByRole('alert')).toHaveTextContent('não possui permissão');
+    expect(screen.queryByRole('link', { name: 'Gerenciar Vagas (Admin)' })).not.toBeInTheDocument();
+    expect(api.get.mock.calls.map(([url]) => url)).not.toContain('/admin/vagas');
 });
