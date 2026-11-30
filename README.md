@@ -67,7 +67,7 @@ Requer [Docker](https://docs.docker.com/get-docker/) com Docker Compose. Todos o
    docker compose up --build -d
    ```
 
-3. Na primeira execução, importe os catálogos (1.029 cursos e 138 vagas) e crie um administrador. O segundo comando pede a senha no terminal, com 12 a 128 caracteres:
+3. Na primeira execução, importe os catálogos (1.029 cursos e 138 vagas; o catálogo público mostra 1.027 cursos porque oculta a oferta exclusiva e a de carga horária zero) e crie um administrador. O segundo comando pede a senha no terminal, com 12 a 128 caracteres:
 
    ```sh
    docker compose exec api uv run --no-sync python -m backend.cli importar
@@ -205,10 +205,10 @@ Todas as funcionalidades abaixo estão implementadas e cobertas por testes autom
 **Backend** (`backend/tests/`, pytest; `conftest.py`: SQLite `sqlite://` em memória ou `TEST_DATABASE_URL` exigindo nome `eja_test`; FK ligada; `TestClient`; `app.dependency_overrides`):
 - `test_backend.py` (~820 linhas): auth/papéis, validação, máquina de estados, transições/permissões, privacidade de contatos, paginação/filtros, sementes, sincronia OpenAPI, códigos de erro, 404/409/422…
 - `test_padroes.py`: verificações de padrões de projeto.
-- **Verificado aqui: 72 aprovados, 2 ignorados.** Ignorados (exigem PostgreSQL): `test_backend.py:411` bloqueio de linha, `:443` concorrência de conexões.
-- Comando: `uv run --project backend pytest backend/tests -q` (ambiente Python 3.15.2 em `backend/.venv`).
+- **Resultado (Docker, Python 3.15.2, PostgreSQL 17 como `eja_test`): 74 aprovados, 0 ignorados**, incluindo os dois testes que exigem PostgreSQL (`test_backend.py:411` bloqueio de linha, `:443` concorrência de conexões). Sem `TEST_DATABASE_URL`, esses dois são ignorados e os outros 72 rodam em SQLite. Ruff (`check` e `format --check`) sem apontamentos.
+- Comando: `uv run --project backend pytest backend/tests -q`.
 
-**Frontend** (`frontend/src/App.test.js`, ~760 linhas; `setupTests.js`; simula `services/api.js`): navegação, login, cadastro, sessão, busca/paginação de cursos, busca de orientadores, solicitações dos dois papéis (aceitar/recusar/cancelar/contatos/conflitos), perfil de licenciando. `npm test`. (Não executado aqui: `node_modules` ausente; `npx react-scripts test` tentado, sem instalação via rede.)
+**Frontend** (`frontend/src/App.test.js`, ~1.100 linhas, e `routes.test.js`; `setupTests.js`; simula `services/api.js`): navegação, login, cadastro, sessão, logout, busca/paginação de cursos, vagas (filtros, paginação e gestão pelo administrador), busca de orientadores, solicitações dos dois papéis (aceitar/recusar/cancelar/contatos/conflitos), perfil de licenciando. **Resultado (imagem Docker do projeto, Node 24): 2 suítes, 128 testes aprovados.** Comando: `npm test` (ou o fluxo Docker em "Testes", na seção 1).
 
 ---
 
