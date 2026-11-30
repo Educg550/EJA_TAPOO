@@ -9,7 +9,22 @@ Sistema web da disciplina MAC0413/TAPOO que reúne, em um só lugar, cursos grat
 
 A versão publicada usa o plano gratuito do Render. A API adormece após 15 minutos sem uso, e o primeiro acesso depois disso pode levar cerca de um minuto.
 
-## O problema
+---
+
+## 1. O que é o projeto
+
+**Plataforma EJA** (`Descrição do Trabalho - TAPOO.pdf`). Conecta estudantes da *Educação de Jovens e Adultos* (EJA) com:
+
+- **cursos externos** (navegação pública gratuita, sem login),
+- **vagas de trabalho** (*vagas*, listagem pública com filtros, sem login),
+- **licenciandos** — estudantes universitários em formação docente que oferecem orientação individual por e-mail.
+
+**Papéis:** `estudante` (estudante da EJA), `licenciando`, `administrador`.
+**Stack:** FastAPI + SQLAlchemy + PostgreSQL (Python 3.15.2, `uv`); React (Create React App) + Material UI + React Router + Axios; nginx; **Docker Compose**.
+**Segurança:** senhas com hash **Argon2** (`pwdlib` `PasswordHash.recommended()`); tokens de sessão Bearer (24 h, armazenados com hash SHA-256).
+**Idioma:** nomes de domínio e interface em **português**.
+
+### O problema
 
 A EJA atende quem não concluiu o ensino fundamental ou médio na idade regular. São, em geral, pessoas que trabalham, procuram emprego ou cuidam da família, e que voltam a estudar para conseguir um trabalho melhor ou continuar a formação.
 
@@ -28,7 +43,7 @@ Fontes:
 - IBGE. [*Educação 2025*: PNAD Contínua](https://biblioteca.ibge.gov.br/visualizacao/livros/liv102286_informativo.pdf). Rio de Janeiro: IBGE, 2026. Informativo, p. 2 (analfabetismo), 4 (educação básica), 10 e 11 (abandono). A série 2016–2025 foi repesada com base no Censo 2022; não compare com edições anteriores.
 - Inep. [*Censo Escolar da Educação Básica 2025*: apresentação coletiva](https://download.inep.gov.br/censo_escolar/resultados/2025/apresentacao_coletiva.pdf). Brasília: Inep, 2026. Slide 24, matrículas iniciais da EJA.
 
-## Público-alvo
+### Público-alvo
 
 - **Estudantes da EJA**, o público principal: jovens e adultos em processo de escolarização que buscam qualificação, emprego e apoio nos estudos.
 - **Licenciandos**, futuros professores que oferecem orientação voluntária e informam as disciplinas em que atuam e sua disponibilidade.
@@ -36,47 +51,7 @@ Fontes:
 
 A interface foi pensada para quem tem pouca prática com computadores: textos diretos, botões grandes, confirmação antes de ações importantes, navegação por teclado e compatibilidade com leitores de tela.
 
-## Funcionalidades
-
-Todas as funcionalidades abaixo estão implementadas e cobertas por testes automatizados.
-
-**Sem login (visitante)**
-
-- **Cursos externos:** catálogo de cursos abertos e gratuitos da Escola Virtual de Governo (Enap), com busca pelo título, carga horária, prazo para concluir, link para a inscrição no site oficial e paginação em grupos de cinco páginas.
-- **Vagas de trabalho:** vagas com inscrições abertas, filtradas por UF e município (lista oficial do IBGE), área de trabalho e escolaridade mínima, com link ou contato para a candidatura.
-- **Cadastro e login** como estudante ou licenciando.
-
-**Estudante da EJA**
-
-- **Buscar orientadores:** lista de licenciandos com disciplinas e disponibilidade, sem expor e-mails, e envio de pedido de apoio com confirmação.
-- **Minhas solicitações:** acompanhamento dos pedidos (aguardando, aceito, recusado ou cancelado), cancelamento de pedidos pendentes e acesso ao e-mail do orientador depois do aceite.
-
-**Licenciando**
-
-- **Minhas solicitações:** aceitar ou recusar pedidos recebidos e ver o e-mail do estudante depois do aceite.
-- **Meu perfil de orientador:** edição das disciplinas e da disponibilidade, com prévia de como os estudantes veem o perfil.
-
-**Administrador**
-
-- **Gerenciar vagas:** consulta de todas as vagas, inclusive encerradas e vencidas, além de cadastro, edição e encerramento. O encerramento preserva o histórico.
-
-Os e-mails dos participantes só ficam visíveis para os dois envolvidos e somente depois que o licenciando aceita o pedido. A conversa acontece fora da plataforma, por e-mail.
-
-### Limitações conhecidas
-
-- Não há recuperação de senha, envio automático de e-mails nem candidatura dentro da plataforma: a candidatura é feita no site da empresa.
-- Os cursos importados foram filtrados por tipo de oferta e carga horária, mas não passaram por curadoria pedagógica para a EJA.
-- As vagas importadas não informam escolaridade mínima; um administrador pode preenchê-la. Os filtros de cidade e área comparam o texto exato.
-
-## Tecnologia
-
-- **Frontend:** React com Material UI e React Router, responsivo e com tema acessível.
-- **Backend:** Python 3.15, FastAPI e SQLAlchemy, com controle de acesso por papel, senhas com Argon2 e tokens de sessão armazenados apenas como hash.
-- **Banco de dados:** PostgreSQL.
-- **Integração externa:** API de localidades do IBGE para estados e municípios.
-- **Execução:** Docker Compose, com três serviços (`db`, `api` e `web`).
-
-## Como executar
+### Como executar
 
 Requer [Docker](https://docs.docker.com/get-docker/) com Docker Compose. Todos os comandos são executados na raiz do repositório.
 
@@ -101,15 +76,15 @@ Requer [Docker](https://docs.docker.com/get-docker/) com Docker Compose. Todos o
 
 4. Acesse:
 
-   - Aplicação: <http://localhost:3000>
-   - API: <http://localhost:8000>
-   - Documentação interativa da API (Swagger): <http://localhost:8000/docs>
+- Aplicação (Frontend): <http://localhost:3000>
+- API: <http://localhost:8000>
+- Documentação interativa da API (Swagger): <http://localhost:8000/docs>
 
 Contas de estudante e licenciando são criadas pela própria aplicação, em **Criar Conta**. Não existe administrador nem senha padrão.
 
 Para parar, use `docker compose down`; os dados ficam preservados. `docker compose down --volumes` apaga o banco. O PostgreSQL só aplica `POSTGRES_PASSWORD` na primeira criação do volume: se a senha do `.env` mudar depois, a API não consegue se conectar até que a senha antiga volte ao arquivo ou o volume seja recriado.
 
-### Desenvolvimento
+#### Desenvolvimento
 
 Para recarregar automaticamente o backend e o frontend a cada alteração:
 
@@ -117,7 +92,7 @@ Para recarregar automaticamente o backend e o frontend a cada alteração:
 docker compose -f compose.yaml -f compose.dev.yaml up --build -d
 ```
 
-### Testes
+#### Testes
 
 ```sh
 # Backend: SQLite em memória por padrão (ver docs/backend.md para PostgreSQL)
@@ -136,11 +111,140 @@ docker run --rm -e CI=true -v "$PWD/src:/app/src:ro" -v "$PWD/public:/app/public
   eja-frontend-deps npx react-scripts test --watchAll=false
 ```
 
-### Publicação
+#### Publicação
 
 O passo a passo para publicar gratuitamente (Render e Neon) está em [DEPLOY.md](DEPLOY.md).
 
-## Documentação
+### Tecnologia
+
+- **Frontend:** React com Material UI e React Router, responsivo e com tema acessível.
+- **Backend:** Python 3.15, FastAPI e SQLAlchemy, com controle de acesso por papel, senhas com Argon2 e tokens de sessão armazenados apenas como hash.
+- **Banco de dados:** PostgreSQL.
+- **Integração externa:** API de localidades do IBGE para estados e municípios.
+- **Execução:** Docker Compose, com três serviços (`db`, `api` e `web`).
+
+### Padrões de projeto
+
+Os padrões de projeto ajudam a organizar responsabilidades, reduzir duplicação e facilitar a evolução do sistema. O padrão State concentra as regras de transição e acesso dos estados das solicitações; o Template Method reutiliza o fluxo comum de importação de cursos e vagas, deixando a leitura e a conversão específicas para cada formato. Essas escolhas tornam a manutenção mais eficiente e previsível. Veja os diagramas em [UML da plataforma EJA](./docs/uml/README.md).
+
+---
+
+## 2. Estrutura de pastas
+
+| Entrada | O que é |
+|---|---|
+| `backend/` | Aplicação Python FastAPI |
+| `frontend/` | Aplicação web React |
+| `docs/` | `backend.md`, contrato OpenAPI versionado `openapi.json`, `uml/`, `README.md` |
+| `compose.yaml` | Stack Docker Compose: `db` (postgres:17), `api`, `web`; volume `postgres` persistente; banco não exposto ao host; healthcheck; comando `init-db` + uvicorn |
+| `compose.dev.yaml` | Overlay de desenvolvimento: hot reload + fontes montadas (bind mounts) |
+| `.env` / `.env.example` | Variáveis de ambiente; `.env` **não** versionado |
+| `.dockerignore`, `.gitignore`, `.git/` | Arquivos padrão de ignore/VCS |
+| `DEPLOY.md` | Guia de implantação |
+| `README.md` | Visão geral, requisitos funcionais/não funcionais, instruções de execução |
+| `Descrição do Trabalho - TAPOO.pdf` | Enunciado original da atividade |
+
+### Modelo mental
+
+```text
+compose.yaml ──► db (PostgreSQL) ◄── api (FastAPI backend/) ◄── web (nginx + React frontend/)
+                                        ▲                                │
+                                        │  HTTP /openapi.json            ▼
+                                        └────────── contrato: docs/openapi.json
+```
+
+- Separação: domínio puro ↔ persistência ↔ fronteira da API; frontend só fala com a API via `src/services/`.
+- Convenções: nomes em português; `*Entrada`/`*Saida`; paginação `limite`/`inicio`; `X-Total-Count`; 204 vazio; CORS `X-Total-Count`.
+- Executar da raiz do repositório; `backend` é pacote (`backend.main:app`, `python -m backend.cli`).
+- **Python 3.15.2**; o código já usa sintaxe 3.15 (`lazy import`, PEP 758 `except X, Y, Z:` sem parênteses).
+
+---
+
+## 3. Funcionalidades atuais
+
+Todas as funcionalidades abaixo estão implementadas e cobertas por testes automatizados.
+
+### Visitantes
+
+- **Cursos externos:** cursos abertos e gratuitos da Escola Virtual de Governo (Enap), com busca por título, carga horária, prazo para conclusão, link para inscrição no site oficial e navegação em grupos de cinco páginas.
+- **Vagas de trabalho:** oportunidades com inscrições abertas, filtradas por estado, município (com dados oficiais do IBGE), área e escolaridade mínima. Cada vaga informa como se candidatar por link ou contato.
+- **Cadastro e login:** criação de conta como estudante da EJA ou licenciando.
+
+### Estudantes da EJA
+
+- **Buscar orientadores:** consulta aos licenciandos, suas disciplinas e disponibilidade, e envio de pedido de apoio com confirmação.
+- **Acompanhar solicitações:** consulta dos pedidos (aguardando, aceitos, recusados ou cancelados), cancelamento enquanto aguardam resposta e acesso ao e-mail do orientador após o aceite.
+
+### Licenciandos
+
+- **Responder a solicitações:** aceitar ou recusar pedidos recebidos e, após o aceite, consultar o e-mail do estudante.
+- **Manter o perfil:** editar disciplinas e disponibilidade e pré-visualizar como o perfil aparece para os estudantes.
+
+### Administradores
+
+- **Gerenciar vagas:** consultar todas as vagas, inclusive encerradas ou vencidas; cadastrar, editar e encerrar vagas. O encerramento preserva o histórico.
+
+**Privacidade:** os e-mails ficam ocultos até o aceite e só são compartilhados entre as pessoas envolvidas no pedido. A conversa acontece por e-mail, fora da plataforma.
+
+---
+
+## 4. Comportamento transversal
+
+- **Validação**: Pydantic estrito; `extra="forbid"`; remoção de espaços; validadores de campo/modelo; formato customizado de **422** `{detail:[{loc,msg,type}]}`.
+- **Erros**: 401 (+`WWW-Authenticate`), 403 `PermissionError`, **409** `ValueError`→conflito + `IntegrityError`→"Registro duplicado ou relação inválida.", 404, 422, 502 (IBGE), 204 vazios. Erros de domínio como `PermissionError`/`ValueError`.
+- **Paginação**: `limite` (1–100, padrão 20), `inicio` (≥0); `X-Total-Count`; exposto via CORS; ordenação determinística.
+- **CORS**: `CORS_ORIGINS` (padrão `http://localhost:3000,http://127.0.0.1:3000`); GET/POST/PUT/DELETE; `Authorization`, `Content-Type`; expõe `X-Total-Count`.
+- **Persistência**: PostgreSQL; `DATABASE_URL`; 5 tabelas; FKs; `with_for_update()` nas transições de solicitação; `init-db` só cria.
+- **Contrato**: `docs/openapi.json` regenerado de `app.openapi()`; teste garante sincronia; Swagger UI.
+- **Padrões de projeto** (ver `docs/uml/padroes.*`, `test_padroes.py`): **State** (`EstadoApoio`…), **Abstract Factory/Template Method** (`Importador`, `@final`), **permissões tipo Strategy** (`permissoes()` por papel), herança de tabela única, DTOs Pydantic, injeção de dependência FastAPI (`DB`, `Atual`, `Credenciais`). Frontend: tabela única de rotas, context, rotas protegidas, componentes/services compartilhados.
+
+---
+
+## 5. Testes
+
+**Backend** (`backend/tests/`, pytest; `conftest.py`: SQLite `sqlite://` em memória ou `TEST_DATABASE_URL` exigindo nome `eja_test`; FK ligada; `TestClient`; `app.dependency_overrides`):
+- `test_backend.py` (~820 linhas): auth/papéis, validação, máquina de estados, transições/permissões, privacidade de contatos, paginação/filtros, sementes, sincronia OpenAPI, códigos de erro, 404/409/422…
+- `test_padroes.py`: verificações de padrões de projeto.
+- **Verificado aqui: 72 aprovados, 2 ignorados.** Ignorados (exigem PostgreSQL): `test_backend.py:411` bloqueio de linha, `:443` concorrência de conexões.
+- Comando: `uv run --project backend pytest backend/tests -q` (ambiente Python 3.15.2 em `backend/.venv`).
+
+**Frontend** (`frontend/src/App.test.js`, ~760 linhas; `setupTests.js`; simula `services/api.js`): navegação, login, cadastro, sessão, busca/paginação de cursos, busca de orientadores, solicitações dos dois papéis (aceitar/recusar/cancelar/contatos/conflitos), perfil de licenciando. `npm test`. (Não executado aqui: `node_modules` ausente; `npx react-scripts test` tentado, sem instalação via rede.)
+
+---
+
+## 6. Cobertura dos requisitos
+
+**Funcionais**
+1. ✅ Buscar cursos por título + filtrar vagas por UF, município, área, escolaridade, sem login.
+2. ✅ Cadastrar, entrar; licenciando edita disciplinas e disponibilidade.
+3. ✅ Solicitar/aceitar/recusar/cancelar apoio conforme papel; **libera os e-mails dos participantes após o aceite**.
+4. ✅ Admin cadastrar/editar/encerrar vagas; listar todas.
+5. ✅ Uso da API pública para consulta de referência geográfica, [Instituto Brasileiro de Geografia e Estatística (IBGE)](https://servicodados.ibge.gov.br/api/docs/).
+
+**Não funcionais**
+- ✅ Interface web responsiva (React + MUI).
+- ✅ FastAPI, **controle de acesso por papel**, **Argon2**.
+- ✅ PostgreSQL; execução local via **Docker Compose**.
+
+---
+
+## 7. O que *não* está (ainda) implementado / lacunas conhecidas
+
+- Sem mensageria interna — contato só por e-mail após liberação.
+- Admin só gerencia **vagas**; sem admin de usuários/cursos.
+- **Sem migrações de banco** (`init-db` só `create_all`).
+- Sem redefinição de senha, sem verificação de e-mail, sem rate limiting, sem refresh tokens, sem promoção a admin.
+- Sementes só via CLI `importar`; nada importa automaticamente no startup.
+- Sem filtragem personalizada por estudante; filtros de vagas manuais.
+- Sem envio de e-mail.
+- Sem candidatura dentro da plataforma: a candidatura é feita no site da empresa.
+- Os cursos importados foram filtrados por tipo de oferta e carga horária, mas não passaram por curadoria pedagógica para a EJA.
+- As vagas importadas não informam escolaridade mínima; um administrador pode preenchê-la. Os filtros de cidade e área comparam o texto exato.
+- Peculiaridade menor: `backend/main.py` usa `lazy import httpx` + `except httpx.HTTPError, ValueError, KeyError, TypeError:` — válido em **Python 3.15**, não em versões antigas.
+
+---
+
+## 8. Documentação
 
 - [Backend: execução sem Docker, rotas, regras de domínio e testes](docs/backend.md)
 - [Frontend: organização e testes](frontend/README.md)

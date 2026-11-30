@@ -31,3 +31,36 @@ Os testes em `src/App.test.js` substituem o cliente HTTP (`src/services/api.js`)
 - `src/components/`: layout, proteção de rotas, paginação em grupos de cinco páginas (`common/Paginacao.jsx`), diálogo de confirmação (`common/DialogoConfirmacao.jsx`), cartão público do licenciando, usado na busca e na prévia do perfil (`licenciandos/CartaoLicenciando.jsx`), e as peças de vagas compartilhadas pela página pública e pela gestão (`vagas/`: lista, formulário, campos de UF e município do IBGE e escolaridade).
 - `src/pages/`: uma página por rota. Uma rota sem `componente` na tabela exibiria uma página provisória; hoje todas têm página.
 - `src/theme/theme.js`: tema acessível.
+
+## Estrutura de pastas
+
+React CRA; tema MUI; React Router; Axios; sessão via `AuthContext`; rotas protegidas por papel; nginx no Docker; `REACT_APP_API_URL` no build.
+
+- `public/` — `index.html`, `favicon.ico`, `logo192.png`, `logo512.png`, `manifest.json`, `robots.txt`
+- `src/`:
+  - `index.js`, `App.js`, `setupTests.js`, `App.test.js`
+  - `routes.jsx` — **tabela única de rotas**: `caminho`, `componente`, `papeis` (ausente = pública), `menu` (ícone/texto); alimenta router e menu
+  - `pages/` (8): `CursosPage`, `VagasPage`, `LicenciandosPage`, `SolicitacoesPage`, `AdminVagasPage`, `CadastroPage`, `LoginPage`, `MeuPerfilPage`
+  - `components/common/`: `ProtectedRoute`, `Paginacao` (grupos de 5 páginas), `DialogoConfirmacao`
+  - `components/layout/`: `MainLayout` (casca responsiva + menu)
+  - `components/licenciandos/`: `CartaoLicenciando` (cartão público + prévia)
+  - `components/vagas/`: `FormularioVaga`, `ListaVagas`, `CamposLocalidade`, `Escolaridade`
+  - `context/AuthContext.jsx` — sessão, login, cadastro, logout, atualização local; carrega `/usuarios/me`; envia Bearer
+  - `services/`: `api.js` (Axios + token + `X-Total-Count`), `cursos.js`, `vagas.js`, `licenciandos.js`, `solicitacoes.js`, `erros.js` (erro da API → mensagem)
+  - `theme/theme.js` — tema MUI acessível
+- `Dockerfile`, `nginx.conf`, `package.json`, `package-lock.json`, `.dockerignore`, `.gitignore`, `README.md`
+
+## Rotas
+
+| Rota | Papel | Página |
+|---|---|---|
+| `/cursos` | pública | `CursosPage` |
+| `/vagas` | pública | `VagasPage` |
+| `/login` | pública | `LoginPage` |
+| `/cadastro` | pública | `CadastroPage` |
+| `/licenciandos` | `estudante` | `LicenciandosPage` |
+| `/solicitacoes` | `estudante`, `licenciando` | `SolicitacoesPage` |
+| `/meu-perfil` | `licenciando` | `MeuPerfilPage` |
+| `/admin/vagas` | `administrador` | `AdminVagasPage` |
+
+Índice `/` → redireciona `/cursos`; desconhecida `*` → `/cursos`; `ProtectedRoute` por papel; `MainLayout` responsivo; tema MUI acessível; UI em português.
