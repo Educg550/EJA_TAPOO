@@ -78,7 +78,8 @@ export default function MainLayout() {
     const handleLogout = async () => {
         await logout();
         setDrawerAberto(false);
-        navigate('/login');
+        // Sem state: o próximo login começa do zero, sem voltar à página que o usuário deixou.
+        navigate('/login', { replace: true });
     };
 
     const fecharDrawer = () => setDrawerAberto(false);

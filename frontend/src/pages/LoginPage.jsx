@@ -3,12 +3,13 @@ import { Navigate, Link as RouterLink, useLocation, useNavigate } from 'react-ro
 import { Alert, Box, Button, Link, Paper, TextField, Typography } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
 import { extrairMensagemErro } from '../services/erros';
+import { destinoPermitido } from '../routes';
 
 export default function LoginPage() {
-    const { autenticado, login } = useAuth();
+    const { usuario, autenticado, login } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
-    const destino = location.state?.from?.pathname || '/cursos';
+    const origem = location.state?.from?.pathname;
 
     const [email, setEmail] = useState('');
     const [senha, setSenha] = useState('');
@@ -16,7 +17,7 @@ export default function LoginPage() {
     const [enviando, setEnviando] = useState(false);
 
     if (autenticado && !enviando) {
-        return <Navigate to={destino} replace />;
+        return <Navigate to={destinoPermitido(origem, usuario)} replace />;
     }
 
     const handleSubmit = async (evento) => {
@@ -26,7 +27,7 @@ export default function LoginPage() {
         try {
             const perfil = await login(email, senha);
             if (perfil) {
-                navigate(destino, { replace: true });
+                navigate(destinoPermitido(origem, perfil), { replace: true });
                 return;
             }
             setErro('Você entrou, mas não foi possível carregar seu perfil. Tente novamente em instantes.');

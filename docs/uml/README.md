@@ -28,6 +28,8 @@ Classes de domínio implementadas em `backend/domain.py` e casos de uso principa
 
 No diagrama de classes, o triângulo vazio aponta para a superclasse; as setas simples indicam associações; os números mostram as multiplicidades. `-` indica um atributo interno e `+` um membro público. `[0..1]` indica um dado opcional. A escolaridade ausente nas vagas fornecidas é desconhecida. As associações de solicitação são persistidas por `estudante_id` e `licenciando_id`, com relações ORM para recuperar os nomes dos participantes; o estado é exposto por propriedade sem setter. A escolaridade é validada pelo enum nos schemas HTTP e persistida como texto opcional; por isso não há dependência direta de `OportunidadeTrabalho` para esse enum.
 
+Revisão em 30/11/2026, com a implementação final: os três diagramas foram comparados a `backend/domain.py`, `backend/importacao.py` e às páginas do frontend, sem divergências. Classes, atributos, métodos, estados e importadores correspondem ao código, e cada caso de uso tem uma página que o realiza. O frontend é formado por componentes funcionais do React e por módulos de serviço, sem classes de domínio próprias; por isso não aparece no diagrama de classes.
+
 Para gerar os SVGs com PlantUML instalado:
 
 ```sh

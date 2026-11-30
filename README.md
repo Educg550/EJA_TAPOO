@@ -1,6 +1,6 @@
 # Plataforma EJA
 
-Projeto da disciplina MAC0413/TAPOO.
+Sistema web da disciplina MAC0413/TAPOO que reúne, em um só lugar, cursos gratuitos, vagas de trabalho e orientação de estudos para estudantes da Educação de Jovens e Adultos (EJA).
 
 ## Acesse
 
@@ -77,9 +77,12 @@ Requer [Docker](https://docs.docker.com/get-docker/) com Docker Compose. Todos o
 4. Acesse:
 
 - Aplicação (Frontend): <http://localhost:3000>
-- Backend: <http://localhost:8000>
 - API: <http://localhost:8000>
 - Documentação interativa da API (Swagger): <http://localhost:8000/docs>
+
+Contas de estudante e licenciando são criadas pela própria aplicação, em **Criar Conta**. Não existe administrador nem senha padrão.
+
+Para parar, use `docker compose down`; os dados ficam preservados. `docker compose down --volumes` apaga o banco. O PostgreSQL só aplica `POSTGRES_PASSWORD` na primeira criação do volume: se a senha do `.env` mudar depois, a API não consegue se conectar até que a senha antiga volte ao arquivo ou o volume seja recriado.
 
 #### Desenvolvimento
 
@@ -234,7 +237,9 @@ Todas as funcionalidades abaixo estão implementadas e cobertas por testes autom
 - Sementes só via CLI `importar`; nada importa automaticamente no startup.
 - Sem filtragem personalizada por estudante; filtros de vagas manuais.
 - Sem envio de e-mail.
-- **Docs desatualizadas notadas**: `docs/README.md` ("as páginas do domínio ainda estão em construção"), `backend/README.md` ("as páginas do domínio ainda precisam ser integradas"), `frontend/README.md` ("Rotas sem `componente` … página provisória") conflitam com o código atual: todas as 8 rotas implementadas, sem fallback provisório em `App.js`, toda rota tem `componente`.
+- Sem candidatura dentro da plataforma: a candidatura é feita no site da empresa.
+- Os cursos importados foram filtrados por tipo de oferta e carga horária, mas não passaram por curadoria pedagógica para a EJA.
+- As vagas importadas não informam escolaridade mínima; um administrador pode preenchê-la. Os filtros de cidade e área comparam o texto exato.
 - Peculiaridade menor: `backend/main.py` usa `lazy import httpx` + `except httpx.HTTPError, ValueError, KeyError, TypeError:` — válido em **Python 3.15**, não em versões antigas.
 
 ---

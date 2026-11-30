@@ -17,6 +17,9 @@ export function AuthProvider({ children }) {
     const [carregandoSessao, setCarregandoSessao] = useState(true);
     // Verdadeiro quando há token salvo, mas a API não respondeu (rede, tempo esgotado, 5xx).
     const [falhaVerificacao, setFalhaVerificacao] = useState(false);
+    // Verdadeiro depois de um logout pedido pelo usuário, até a próxima sessão ser carregada.
+    // Impede que o ProtectedRoute guarde a página de onde ele saiu como destino do próximo login.
+    const [saidaIntencional, setSaidaIntencional] = useState(false);
 
     const carregarMeuPerfil = useCallback(async () => {
         const token = localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -32,6 +35,7 @@ export function AuthProvider({ children }) {
             const { data } = await api.get('/usuarios/me');
             setUsuario(data);
             setFalhaVerificacao(false);
+            setSaidaIntencional(false);
             return data;
         } catch (error) {
             if (error.response?.status === 401) {
@@ -91,6 +95,7 @@ export function AuthProvider({ children }) {
             // Falha ao revogar no servidor não impede a saída local; o token expira sozinho.
         } finally {
             localStorage.removeItem(TOKEN_STORAGE_KEY);
+            setSaidaIntencional(true);
             setUsuario(null);
             setFalhaVerificacao(false);
         }
@@ -111,6 +116,7 @@ export function AuthProvider({ children }) {
             autenticado: Boolean(usuario),
             carregandoSessao,
             falhaVerificacao,
+            saidaIntencional,
             login,
             cadastrar,
             logout,
@@ -122,6 +128,7 @@ export function AuthProvider({ children }) {
             usuario,
             carregandoSessao,
             falhaVerificacao,
+            saidaIntencional,
             login,
             cadastrar,
             logout,

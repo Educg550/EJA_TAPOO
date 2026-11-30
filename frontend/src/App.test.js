@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
-import api, { TOKEN_STORAGE_KEY } from './services/api';
+import api, { TOKEN_STORAGE_KEY, UNAUTHORIZED_EVENT } from './services/api';
 
 jest.mock('./services/api', () => ({
     __esModule: true,
@@ -601,6 +601,343 @@ test('conta criada com falha no login automático orienta a entrar manualmente',
     await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
 
     expect(await screen.findByText(/Sua conta foi criada/)).toBeInTheDocument();
+});
+
+// ---------------------------------------------------------------------------
+// Destino depois de login, cadastro e logout.
+// Regressão: um licenciando que se cadastrava vindo de /licenciandos (rota só de estudantes)
+// caía na tela "Seu perfil de usuário não possui permissão para acessar esta página.".
+// ---------------------------------------------------------------------------
+
+const SEM_PERMISSAO = /não possui permissão para acessar esta página/;
+
+const TITULOS = {
+    '/cursos': 'Catálogo de Cursos Externos',
+    '/vagas': 'Vagas de Trabalho',
+    '/licenciandos': 'Orientadores Acadêmicos (Licenciandos)',
+    '/solicitacoes': 'Minhas Solicitações de Apoio',
+    '/meu-perfil': 'Meu Perfil de Licenciando',
+    '/admin/vagas': 'Gestão Administrativa de Vagas',
+};
+
+const contas = {
+    estudante: { usuario: estudante, email: 'ana@example.com' },
+    licenciando: { usuario: licenciandaMaria, email: 'maria@example.com' },
+    administrador: { usuario: { id: 9, nome_exibicao: 'Admin', tipo: 'administrador' }, email: 'admin@example.com' },
+};
+
+// Servidor simulado com contas, sessão e as listagens que as páginas pedem ao abrir.
+function servidorDeAutenticacao() {
+    const porEmail = {};
+    let usuarioDaSessao = null;
+    let proximoId = 100;
+
+    api.get.mockImplementation((url) => {
+        if (url === '/usuarios/me') {
+            return usuarioDaSessao
+                ? Promise.resolve({ data: usuarioDaSessao })
+                : Promise.reject({ response: { status: 401 } });
+        }
+        if (['/cursos', '/licenciandos', '/solicitacoes'].includes(url)) {
+            return Promise.resolve(paginaDe([]));
+        }
+        if (url === '/vagas' || url === '/admin/vagas') {
+            return Promise.resolve({ data: [] });
+        }
+        return Promise.reject(new Error(`GET inesperado: ${url}`));
+    });
+    api.post.mockImplementation((url, dados) => {
+        if (url === '/auth/cadastro') {
+            const { senha, ...perfil } = dados;
+            porEmail[dados.email] = { id: proximoId++, ...perfil };
+            return Promise.resolve({ data: porEmail[dados.email] });
+        }
+        if (url === '/auth/login') {
+            const usuario = porEmail[dados.email];
+            if (!usuario) {
+                return Promise.reject({ response: { status: 401, data: { detail: 'E-mail ou senha inválidos.' } } });
+            }
+            usuarioDaSessao = usuario;
+            return Promise.resolve({ data: { access_token: `token-${usuario.id}` } });
+        }
+        return Promise.reject(new Error(`POST inesperado: ${url}`));
+    });
+    api.delete.mockImplementation((url) => {
+        if (url === '/auth/sessao') {
+            usuarioDaSessao = null;
+            return Promise.resolve({ data: null });
+        }
+        return Promise.reject(new Error(`DELETE inesperado: ${url}`));
+    });
+
+    Object.values(contas).forEach(({ usuario, email }) => {
+        porEmail[email] = usuario;
+    });
+
+    return {
+        // Começa o teste já autenticado, como se a página tivesse sido recarregada com sessão válida.
+        entrarComo(papel) {
+            usuarioDaSessao = contas[papel].usuario;
+            localStorage.setItem(TOKEN_STORAGE_KEY, 'token-ok');
+        },
+    };
+}
+
+// Abre `caminho` com `from` no state da navegação, como o ProtectedRoute faz ao redirecionar.
+function renderizarComOrigem(caminho, origem) {
+    window.history.replaceState({ usr: { from: { pathname: origem } }, key: 'origem', idx: 0 }, '', caminho);
+    return render(<App />);
+}
+
+// `paste` em vez de `type`: os fluxos são longos e digitar letra por letra estoura o tempo do Jest.
+async function preencherLogin(email) {
+    userEvent.paste(await screen.findByLabelText(/E-mail/), email);
+    userEvent.paste(screen.getByLabelText(/Senha/), 'senha-bem-longa');
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+}
+
+async function preencherCadastro(tipo, email = `novo-${tipo}@example.com`) {
+    userEvent.paste(await screen.findByLabelText(/Nome de exibição/), `Novo ${tipo}`);
+    if (tipo === 'licenciando') {
+        await userEvent.click(screen.getByRole('radio', { name: /Licenciando/ }));
+        userEvent.paste(screen.getByLabelText(/Disciplinas/), 'Matemática');
+        userEvent.paste(screen.getByLabelText(/Disponibilidade/), 'Sábados');
+    }
+    userEvent.paste(screen.getByLabelText(/E-mail/), email);
+    userEvent.paste(screen.getByLabelText(/Senha/), 'senha-bem-longa');
+    await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
+}
+
+async function esperarPagina(caminho) {
+    expect(await screen.findByRole('heading', { name: TITULOS[caminho] })).toBeInTheDocument();
+    expect(window.location.pathname).toBe(caminho);
+    expect(screen.queryByText(SEM_PERMISSAO)).not.toBeInTheDocument();
+}
+
+async function sair() {
+    await userEvent.click(await screen.findByRole('button', { name: 'Sair' }));
+    expect(await screen.findByRole('heading', { name: 'Entrar na Plataforma' })).toBeInTheDocument();
+}
+
+describe('destino depois do cadastro', () => {
+    test('licenciando cadastrado vindo de /licenciandos vai para /cursos', async () => {
+        servidorDeAutenticacao();
+        renderizarEm('/licenciandos');
+
+        await userEvent.click(await screen.findByRole('link', { name: 'Criar conta' }));
+        await preencherCadastro('licenciando');
+
+        await esperarPagina('/cursos');
+    });
+
+    test('estudante cadastrado vindo de /licenciandos continua indo para /licenciandos', async () => {
+        servidorDeAutenticacao();
+        renderizarEm('/licenciandos');
+
+        await userEvent.click(await screen.findByRole('link', { name: 'Criar conta' }));
+        await preencherCadastro('estudante');
+
+        await esperarPagina('/licenciandos');
+    });
+
+    test.each([
+        ['licenciando', '/licenciandos', '/cursos'],
+        ['licenciando', '/meu-perfil', '/meu-perfil'],
+        ['licenciando', '/solicitacoes', '/solicitacoes'],
+        ['licenciando', '/admin/vagas', '/cursos'],
+        ['licenciando', '/vagas', '/vagas'],
+        ['estudante', '/licenciandos', '/licenciandos'],
+        ['estudante', '/meu-perfil', '/cursos'],
+        ['estudante', '/solicitacoes', '/solicitacoes'],
+        ['estudante', '/admin/vagas', '/cursos'],
+        ['estudante', '/rota-que-nao-existe', '/cursos'],
+        ['estudante', '/login', '/cursos'],
+        ['estudante', '/cadastro', '/cursos'],
+    ])('%s cadastrado com from=%s vai para %s', async (tipo, origem, esperado) => {
+        servidorDeAutenticacao();
+        renderizarComOrigem('/cadastro', origem);
+
+        await preencherCadastro(tipo);
+
+        await esperarPagina(esperado);
+    });
+});
+
+describe('destino depois do login', () => {
+    test.each([
+        ['estudante', '/licenciandos', '/licenciandos'],
+        ['estudante', '/solicitacoes', '/solicitacoes'],
+        ['estudante', '/meu-perfil', '/cursos'],
+        ['estudante', '/admin/vagas', '/cursos'],
+        ['licenciando', '/licenciandos', '/cursos'],
+        ['licenciando', '/meu-perfil', '/meu-perfil'],
+        ['licenciando', '/solicitacoes', '/solicitacoes'],
+        ['licenciando', '/admin/vagas', '/cursos'],
+        ['administrador', '/admin/vagas', '/admin/vagas'],
+        ['administrador', '/licenciandos', '/cursos'],
+        ['administrador', '/solicitacoes', '/cursos'],
+        ['administrador', '/meu-perfil', '/cursos'],
+        ['administrador', '/vagas', '/vagas'],
+        ['estudante', '/rota-que-nao-existe', '/cursos'],
+        ['estudante', '/login', '/cursos'],
+    ])('%s com from=%s vai para %s', async (papel, origem, esperado) => {
+        servidorDeAutenticacao();
+        renderizarComOrigem('/login', origem);
+
+        await preencherLogin(contas[papel].email);
+
+        await esperarPagina(esperado);
+    });
+
+    test('licenciando redirecionado de /licenciandos para o login não volta para lá', async () => {
+        servidorDeAutenticacao();
+        renderizarEm('/licenciandos');
+
+        await preencherLogin(contas.licenciando.email);
+
+        await esperarPagina('/cursos');
+    });
+
+    test('cadastro que volta para o login preserva a origem e ainda respeita o papel', async () => {
+        servidorDeAutenticacao();
+        renderizarEm('/licenciandos');
+
+        await userEvent.click(await screen.findByRole('link', { name: 'Criar conta' }));
+        await userEvent.click(within(await screen.findByRole('main')).getByRole('link', { name: 'Entrar' }));
+        await preencherLogin(contas.licenciando.email);
+
+        await esperarPagina('/cursos');
+    });
+});
+
+describe('quem já está autenticado e abre o login ou o cadastro', () => {
+    test.each([
+        ['/login', 'estudante', '/licenciandos', '/licenciandos'],
+        ['/login', 'licenciando', '/licenciandos', '/cursos'],
+        ['/login', 'administrador', '/meu-perfil', '/cursos'],
+        ['/login', 'licenciando', '/login', '/cursos'],
+        ['/cadastro', 'estudante', '/licenciandos', '/licenciandos'],
+        ['/cadastro', 'licenciando', '/licenciandos', '/cursos'],
+        ['/cadastro', 'estudante', '/admin/vagas', '/cursos'],
+        ['/cadastro', 'licenciando', '/cadastro', '/cursos'],
+    ])('em %s, %s com from=%s vai para %s', async (pagina, papel, origem, esperado) => {
+        servidorDeAutenticacao().entrarComo(papel);
+        renderizarComOrigem(pagina, origem);
+
+        await esperarPagina(esperado);
+    });
+});
+
+describe('logout', () => {
+    test('depois do logout, o login não volta para a rota anterior', async () => {
+        servidorDeAutenticacao().entrarComo('estudante');
+        renderizarEm('/licenciandos');
+        await esperarPagina('/licenciandos');
+
+        await sair();
+        expect(window.location.pathname).toBe('/login');
+        expect(window.history.state?.usr).toBeFalsy();
+
+        await preencherLogin(contas.estudante.email);
+        await esperarPagina('/cursos');
+    });
+
+    test('reprodução do bug: estudante sai de /licenciandos e cria conta de licenciando', async () => {
+        servidorDeAutenticacao().entrarComo('estudante');
+        renderizarEm('/licenciandos');
+        await esperarPagina('/licenciandos');
+
+        await sair();
+        await userEvent.click(screen.getByRole('link', { name: 'Criar conta' }));
+        await preencherCadastro('licenciando');
+
+        await esperarPagina('/cursos');
+    });
+
+    test('outro usuário que entra depois do logout não herda a página do anterior', async () => {
+        servidorDeAutenticacao().entrarComo('estudante');
+        renderizarEm('/licenciandos');
+        await esperarPagina('/licenciandos');
+
+        await sair();
+        await preencherLogin(contas.licenciando.email);
+
+        await esperarPagina('/cursos');
+    });
+
+    test.each([
+        ['estudante', '/licenciandos'],
+        ['estudante', '/solicitacoes'],
+        ['licenciando', '/solicitacoes'],
+        ['licenciando', '/meu-perfil'],
+        ['administrador', '/admin/vagas'],
+    ])('%s que sai de %s e entra de novo vai para /cursos', async (papel, pagina) => {
+        servidorDeAutenticacao().entrarComo(papel);
+        renderizarEm(pagina);
+        await esperarPagina(pagina);
+
+        await sair();
+        expect(window.history.state?.usr).toBeFalsy();
+        await preencherLogin(contas[papel].email);
+
+        await esperarPagina('/cursos');
+    });
+
+    test('logout substitui a página protegida no histórico', async () => {
+        servidorDeAutenticacao().entrarComo('estudante');
+        renderizarEm('/licenciandos');
+        await esperarPagina('/licenciandos');
+        const tamanhoAntes = window.history.length;
+
+        await sair();
+
+        expect(window.history.length).toBe(tamanhoAntes);
+    });
+
+    test('falha ao revogar a sessão no servidor também não guarda a rota anterior', async () => {
+        servidorDeAutenticacao().entrarComo('estudante');
+        api.delete.mockRejectedValue({ request: {} });
+        renderizarEm('/licenciandos');
+        await esperarPagina('/licenciandos');
+
+        await sair();
+        expect(window.history.state?.usr).toBeFalsy();
+        expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull();
+
+        await preencherLogin(contas.estudante.email);
+        await esperarPagina('/cursos');
+    });
+
+    test('sessão expirada (não é logout) ainda volta para a página pedida depois do login', async () => {
+        servidorDeAutenticacao().entrarComo('estudante');
+        renderizarEm('/solicitacoes');
+        await esperarPagina('/solicitacoes');
+
+        act(() => window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)));
+        expect(await screen.findByRole('heading', { name: 'Entrar na Plataforma' })).toBeInTheDocument();
+
+        await preencherLogin(contas.estudante.email);
+        await esperarPagina('/solicitacoes');
+    });
+
+    test('depois de sair e entrar de novo, sessão expirada volta a guardar a página pedida', async () => {
+        servidorDeAutenticacao().entrarComo('estudante');
+        renderizarEm('/licenciandos');
+        await esperarPagina('/licenciandos');
+
+        await sair();
+        await preencherLogin(contas.estudante.email);
+        await esperarPagina('/cursos');
+
+        await userEvent.click(screen.getByRole('link', { name: 'Minhas Solicitações' }));
+        await esperarPagina('/solicitacoes');
+
+        act(() => window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)));
+        expect(await screen.findByRole('heading', { name: 'Entrar na Plataforma' })).toBeInTheDocument();
+
+        await preencherLogin(contas.estudante.email);
+        await esperarPagina('/solicitacoes');
+    });
 });
 
 const dadosVaga = {
