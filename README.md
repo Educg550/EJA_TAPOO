@@ -196,7 +196,7 @@ Todas as funcionalidades abaixo estão implementadas e cobertas por testes autom
 - **CORS**: `CORS_ORIGINS` (padrão `http://localhost:3000,http://127.0.0.1:3000`); GET/POST/PUT/DELETE; `Authorization`, `Content-Type`; expõe `X-Total-Count`.
 - **Persistência**: PostgreSQL; `DATABASE_URL`; 5 tabelas; FKs; `with_for_update()` nas transições de solicitação; `init-db` só cria.
 - **Contrato**: `docs/openapi.json` regenerado de `app.openapi()`; teste garante sincronia; Swagger UI.
-- **Padrões de projeto** (ver `docs/uml/padroes.*`, `test_padroes.py`): **State** (`EstadoApoio`…), **Abstract Factory/Template Method** (`Importador`, `@final`), **permissões tipo Strategy** (`permissoes()` por papel), herança de tabela única, DTOs Pydantic, injeção de dependência FastAPI (`DB`, `Atual`, `Credenciais`). Frontend: tabela única de rotas, context, rotas protegidas, componentes/services compartilhados.
+- **Padrões de projeto** (ver `docs/uml/padroes.*`, `test_padroes.py`): **State** (`EstadoApoio` e subclasses), **Template Method** (`Importador`, `@final`) e **DTO** (`schemas.py`). Também usa herança de tabela única no mapeamento e injeção de dependência do FastAPI (`DB`, `Atual`, `Credenciais`). As permissões por papel são polimorfismo (`permissoes()`), não um padrão GoF. Frontend: tabela única de rotas, context, rotas protegidas, componentes/services compartilhados.
 
 ---
 
