@@ -62,3 +62,26 @@ const rotas = [
 ];
 
 export default rotas;
+
+export const DESTINO_PADRAO = '/cursos';
+
+// Telas de conta nunca são destino pós-login: com sessão ativa elas redirecionam, e o ciclo não acabaria.
+const ROTAS_DE_CONTA = ['/login', '/cadastro'];
+
+// Decide para onde levar o usuário depois de entrar ou criar conta. Devolve `caminho` só se ele for
+// uma rota conhecida que o papel do usuário pode acessar; senão, a página inicial.
+// O papel só é conhecido depois do login, então chame com o usuário já autenticado.
+export function destinoPermitido(caminho, usuario) {
+    if (typeof caminho !== 'string' || !usuario) {
+        return DESTINO_PADRAO;
+    }
+    const normalizado = caminho.length > 1 ? caminho.replace(/\/+$/, '') : caminho;
+    if (ROTAS_DE_CONTA.includes(normalizado)) {
+        return DESTINO_PADRAO;
+    }
+    const rota = rotas.find((r) => r.caminho === normalizado);
+    if (!rota || (rota.papeis && !rota.papeis.includes(usuario.tipo))) {
+        return DESTINO_PADRAO;
+    }
+    return normalizado;
+}

@@ -16,14 +16,15 @@ import {
 } from '@mui/material';
 import { ContaCriadaSemLoginError, useAuth } from '../context/AuthContext';
 import { extrairMensagemErro } from '../services/erros';
+import { destinoPermitido } from '../routes';
 
 const SENHA_MINIMA = 12;
 
 export default function CadastroPage() {
-    const { autenticado, cadastrar } = useAuth();
+    const { usuario, autenticado, cadastrar } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
-    const destino = location.state?.from?.pathname || '/cursos';
+    const origem = location.state?.from?.pathname;
 
     const [form, setForm] = useState({
         nome_exibicao: '',
@@ -38,7 +39,7 @@ export default function CadastroPage() {
     const [enviando, setEnviando] = useState(false);
 
     if (autenticado && !enviando) {
-        return <Navigate to={destino} replace />;
+        return <Navigate to={destinoPermitido(origem, usuario)} replace />;
     }
 
     const alterar = (campo) => (evento) => setForm((atual) => ({ ...atual, [campo]: evento.target.value }));
@@ -66,7 +67,7 @@ export default function CadastroPage() {
         try {
             const perfil = await cadastrar(dados);
             if (perfil) {
-                navigate(destino, { replace: true });
+                navigate(destinoPermitido(origem, perfil), { replace: true });
                 return;
             }
             setContaCriada(true);

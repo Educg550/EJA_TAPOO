@@ -5,7 +5,8 @@ import { Link as RouterLink } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
 export default function ProtectedRoute({ children, allowedRoles = [] }) {
-    const { autenticado, carregandoSessao, falhaVerificacao, carregarMeuPerfil, possuiPapel } = useAuth();
+    const { autenticado, carregandoSessao, falhaVerificacao, saidaIntencional, carregarMeuPerfil, possuiPapel } =
+        useAuth();
     const location = useLocation();
 
     if (carregandoSessao) {
@@ -42,7 +43,10 @@ export default function ProtectedRoute({ children, allowedRoles = [] }) {
     }
 
     if (!autenticado) {
-        return <Navigate to="/login" state={{ from: location }} replace />;
+        // Depois de um logout, a página que o usuário deixou não deve virar destino do próximo login:
+        // quem entrar em seguida pode ter outro papel.
+        const state = saidaIntencional ? undefined : { from: location };
+        return <Navigate to="/login" state={state} replace />;
     }
 
     if (allowedRoles.length > 0 && !possuiPapel(allowedRoles)) {
