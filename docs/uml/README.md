@@ -35,3 +35,10 @@ plantuml -charset UTF-8 -tsvg docs/uml/classes.puml docs/uml/casos-de-uso.puml d
 ```
 
 Os diagramas de classes e padrões usam o motor ELK para linhas ortogonais. Os casos de uso usam Smetana, com atores à esquerda e casos de uso à direita. Ambos dispensam Graphviz; use PlantUML 1.2024.6 ou mais recente.
+
+## Estrutura de pastas
+
+- `backend.md` — execução (Docker / sem Docker), regras, decisões, testes; comando de regeneração do OpenAPI
+- `openapi.json` — contrato versionado; teste do backend verifica igualdade com `app.openapi()`
+- `uml/` — `classes.puml/svg`, `casos-de-uso.puml/svg`, `padroes.puml/svg`, `README.md`
+- `README.md` — visão geral

@@ -76,10 +76,10 @@ Requer [Docker](https://docs.docker.com/get-docker/) com Docker Compose. Todos o
 
 4. Acesse:
 
-- Aplicação (Frontend) <htt://localhost:3000>
-- Backend <http://localhost:8000>
-- API <http://localhost:8000>
-- Documentação interativa da API (Swagger) <http://localhost:8000/docs>
+- Aplicação (Frontend): <http://localhost:3000>
+- Backend: <http://localhost:8000>
+- API: <http://localhost:8000>
+- Documentação interativa da API (Swagger): <http://localhost:8000/docs>
 
 #### Desenvolvimento
 
@@ -128,8 +128,6 @@ Os padrões de projeto ajudam a organizar responsabilidades, reduzir duplicaçã
 
 ## 2. Estrutura de pastas
 
-### Raiz
-
 | Entrada | O que é |
 |---|---|
 | `backend/` | Aplicação Python FastAPI |
@@ -142,46 +140,6 @@ Os padrões de projeto ajudam a organizar responsabilidades, reduzir duplicaçã
 | `DEPLOY.md` | Guia de implantação |
 | `README.md` | Visão geral, requisitos funcionais/não funcionais, instruções de execução |
 | `Descrição do Trabalho - TAPOO.pdf` | Enunciado original da atividade |
-
-### `backend/`
-
-| Arquivo | Responsabilidade |
-|---|---|
-| `main.py` (~373 linhas) | `app` FastAPI: CORS, handlers de exceção customizados (422/403/409/404), todas as rotas |
-| `domain.py` | Modelo de domínio puro (sem banco): `Usuario` (ABC) → `EstudanteEJA`, `Licenciando`, `Administrador`; `SolicitacaoApoio`; `CursoExterno`; `OportunidadeTrabalho`; enums `Escolaridade`, `EstadoSolicitacao`; **padrão State** (`EstadoApoio`, `Pendente`, `Aceita`, `Recusada`, `Cancelada`, `ESTADOS_APOIO`) |
-| `schemas.py` | Schemas Pydantic: estritos (`extra="forbid"`, remoção de espaços, limites de tamanho); `*Entrada`/`*Saida`; validadores (ex.: regras de perfil de licenciando, vaga exige URL ou contato); padrão de UF; senha 12–128 |
-| `database.py` | Tabelas SQLAlchemy Core `usuarios`, `solicitacoes`, `cursos`, `vagas`, `sessoes`; engine/sessão (`DATABASE_URL`, PostgreSQL `postgresql+psycopg`); herança de tabela única; restrições de FK |
-| `security.py` | Hash Argon2; `dummy_hash` (mitigação de timing); emissão/hash/verificação de token; `usuario_atual`; `exigir(usuario, permissao)`; `DB`, `Atual`, `Credenciais` |
-| `cli.py` | `python -m backend.cli` → `init-db`, `importar`, `criar-admin --nome --email` (senha pedida duas vezes; sem admin padrão; rejeita e-mail duplicado) |
-| `importacao.py` | `Importador` (ABC, template method, `@final importar`) → `ImportadorCursos`, `ImportadorVagas`; idempotente |
-| `data/` | Sementes: `catalogo_evg.csv` (catálogo EVG/Escola Virtual com delimitador `|` → `CursoExterno`, `tipo_oferta`, `url_oficial=https://www.escolavirtual.gov.br/curso/{id}`), `vagas_eja.json` (`{"vagas": [...]}`) |
-| `tests/` | pytest `conftest.py`, `test_backend.py`, `test_padroes.py`; SQLite em memória ou `TEST_DATABASE_URL` → `eja_test` isolado; pragma de FK; `TestClient` |
-| `Dockerfile`, `pyproject.toml`, `uv.lock`, `.python-version`, `README.md`, `__init__.py` | Empacotamento/runtime + docs |
-
-### `frontend/`
-
-React CRA; tema MUI; React Router; Axios; sessão via `AuthContext`; rotas protegidas por papel; nginx no Docker; `REACT_APP_API_URL` no build.
-
-- `public/` — `index.html`, `favicon.ico`, `logo192.png`, `logo512.png`, `manifest.json`, `robots.txt`
-- `src/`:
-  - `index.js`, `App.js`, `setupTests.js`, `App.test.js`
-  - `routes.jsx` — **tabela única de rotas**: `caminho`, `componente`, `papeis` (ausente = pública), `menu` (ícone/texto); alimenta router e menu
-  - `pages/` (8): `CursosPage`, `VagasPage`, `LicenciandosPage`, `SolicitacoesPage`, `AdminVagasPage`, `CadastroPage`, `LoginPage`, `MeuPerfilPage`
-  - `components/common/`: `ProtectedRoute`, `Paginacao` (grupos de 5 páginas), `DialogoConfirmacao`
-  - `components/layout/`: `MainLayout` (casca responsiva + menu)
-  - `components/licenciandos/`: `CartaoLicenciando` (cartão público + prévia)
-  - `components/vagas/`: `FormularioVaga`, `ListaVagas`, `CamposLocalidade`, `Escolaridade`
-  - `context/AuthContext.jsx` — sessão, login, cadastro, logout, atualização local; carrega `/usuarios/me`; envia Bearer
-  - `services/`: `api.js` (Axios + token + `X-Total-Count`), `cursos.js`, `vagas.js`, `licenciandos.js`, `solicitacoes.js`, `erros.js` (erro da API → mensagem)
-  - `theme/theme.js` — tema MUI acessível
-- `Dockerfile`, `nginx.conf`, `package.json`, `package-lock.json`, `.dockerignore`, `.gitignore`, `README.md`
-
-### `docs/`
-
-- `backend.md` — execução (Docker / sem Docker), regras, decisões, testes; comando de regeneração do OpenAPI
-- `openapi.json` — contrato versionado; teste do backend verifica igualdade com `app.openapi()`
-- `uml/` — `classes.puml/svg`, `casos-de-uso.puml/svg`, `padroes.puml/svg`, `README.md`
-- `README.md` — visão geral
 
 ### Modelo mental
 
@@ -201,121 +159,33 @@ compose.yaml ──► db (PostgreSQL) ◄── api (FastAPI backend/) ◄─�
 
 ## 3. Funcionalidades atuais
 
-### 3.1 Público (sem login)
+Todas as funcionalidades abaixo estão implementadas e cobertas por testes automatizados.
 
-**Cursos externos** — `GET /cursos`, página `/cursos`
-- Apenas `tipo_oferta == "Curso Aberto"` e `carga_horaria_horas > 0`.
-- Busca `busca` por título (substring case-insensitive, com escape automático); `limite` 1–100 (padrão 20) + `inicio`; `X-Total-Count`.
-- Campos: id, titulo, carga_horaria_horas, prazo_realizacao_dias, url_oficial, tipo_oferta. Cartões linkam ao curso oficial (nova aba); busca + paginação na UI.
-- Semeado a partir de `backend/data/catalogo_evg.csv` via `cli importar`.
+### Visitantes
 
-**Vagas de trabalho** — `GET /vagas`, página `/vagas`
-- Apenas `ativa=true` e (`inscricoes_ate` nulo ou `>= hoje`).
-- Filtros: `cidade`, `uf`, `area_trabalho`, `escolaridade`, `escolaridade_desconhecida`; `escolaridade` + `escolaridade_desconhecida` juntos → 422; `limite`/`inicio`.
-- Enum `escolaridade`: `sem_exigencia`, `fundamental_incompleto`, `fundamental_completo`, `medio_incompleto`, `medio_completo`, `superior_incompleto`, `superior_completo`.
-- Campos: id, titulo, empresa, cidade, uf, area_trabalho, escolaridade_minima, url_candidatura, contato_candidatura, inscricoes_ate, ativa.
-- Semeado a partir de `backend/data/vagas_eja.json` via `cli importar`.
+- **Cursos externos:** cursos abertos e gratuitos da Escola Virtual de Governo (Enap), com busca por título, carga horária, prazo para conclusão, link para inscrição no site oficial e navegação em grupos de cinco páginas.
+- **Vagas de trabalho:** oportunidades com inscrições abertas, filtradas por estado, município (com dados oficiais do IBGE), área e escolaridade mínima. Cada vaga informa como se candidatar por link ou contato.
+- **Cadastro e login:** criação de conta como estudante da EJA ou licenciando.
 
-**Localidades** — `GET /localidades/ufs`, `GET /localidades/ufs/{uf}/municipios`
-- Proxy para a API oficial do **IBGE** (`servicodados.ibge.gov.br/api/v1/localidades`, timeout 5 s, `orderBy=nome`); UF validada; **502** se IBGE indisponível; alimenta `CamposLocalidade`.
+### Estudantes da EJA
 
-### 3.2 Contas e autenticação
+- **Buscar orientadores:** consulta aos licenciandos, suas disciplinas e disponibilidade, e envio de pedido de apoio com confirmação.
+- **Acompanhar solicitações:** consulta dos pedidos (aguardando, aceitos, recusados ou cancelados), cancelamento enquanto aguardam resposta e acesso ao e-mail do orientador após o aceite.
 
-- `POST /auth/cadastro` (201): `nome_exibicao` (≤120), `email` (minúsculo, `EmailStr`, ≤254, único → 409), `senha` (12–128), `tipo`: `estudante` | `licenciando`. Licenciando **deve** enviar `disciplinas` (1–30 × ≤120, não vazias) + `disponibilidade` (≤500); estudante **não**. **Sem cadastro público de admin.** UI `CadastroPage`.
-- `POST /auth/login` → `{access_token, token_type: "bearer", expires_in: 86400}`; 401 `WWW-Authenticate: Bearer`; verificação contra `dummy_hash` quando o e-mail não existe.
-- `DELETE /auth/sessao` (204): remove a sessão atual.
-- `GET /usuarios/me`: id, nome_exibicao, email, tipo + disciplinas/disponibilidade para licenciandos.
-- **Sessões**: tabela `sessoes`; `secrets.token_urlsafe(32)`; armazenado como SHA-256; expira em 24 h; expiradas purgadas na emissão.
-- **CLI admin**: `criar-admin`; `init-db` `create_all` (**sem migrações**, não apaga); `importar`.
+### Licenciandos
 
-### 3.3 Papéis e permissões (`domain.Usuario.permissoes`, `security.exigir`, 403)
+- **Responder a solicitações:** aceitar ou recusar pedidos recebidos e, após o aceite, consultar o e-mail do estudante.
+- **Manter o perfil:** editar disciplinas e disponibilidade e pré-visualizar como o perfil aparece para os estudantes.
 
-| Papel | Permissões |
-|---|---|
-| `estudante` | `solicitar_apoio`, `cancelar_apoio`, `consultar_apoio` |
-| `licenciando` | `responder_apoio`, `consultar_apoio`, `editar_perfil` |
-| `administrador` | `gerir_vagas` |
+### Administradores
 
-Frontend `ProtectedRoute` + `papeis` em `routes.jsx`.
+- **Gerenciar vagas:** consultar todas as vagas, inclusive encerradas ou vencidas; cadastrar, editar e encerrar vagas. O encerramento preserva o histórico.
 
-### 3.4 Licenciandos
-
-- `GET /licenciandos` (estudante + `solicitar_apoio`): paginado por id, `X-Total-Count`; **sem e-mail**; id, nome, disciplinas, disponibilidade. UI `LicenciandosPage` ("Buscar Orientadores"), `CartaoLicenciando`, paginação, solicitar apoio.
-- `PUT /licenciandos/me` (licenciando + `editar_perfil`): atualiza `disciplinas` + `disponibilidade`. UI `MeuPerfilPage`: adicionar/remover chips (trim, dedupe case-insensitive pt-BR, máx. 30 × 120), disponibilidade (máx. 500), prévia ao vivo, snackbars; pré-carrega `GET /usuarios/me`.
-
-### 3.5 Solicitações de apoio
-
-- `POST /solicitacoes` (estudante): `{licenciando_id}` (>0); alvo deve existir (404); inicia `pendente`; 201. UI botão no cartão do licenciando.
-- `GET /solicitacoes` (`consultar_apoio`): apenas solicitações em que o chamador é estudante **ou** licenciando; mais recentes primeiro; `limite`/`inicio` + `X-Total-Count`; `estudante_nome` + `licenciando_nome`, **sem e-mails**; `estado`, `criada_em`. UI `SolicitacoesPage`.
-- `POST /solicitacoes/{id}/{acao}`, `acao ∈ {aceitar, recusar, cancelar}`:
-  - `aceitar`/`recusar`: apenas o **licenciando** participante + `responder_apoio`; só a partir de `pendente`.
-  - `cancelar`: apenas o **estudante** participante + `cancelar_apoio`; só a partir de `pendente`.
-  - não participante → 403; transição inválida → **409**; linha com `with_for_update()`; `getattr(solicitacao, acao)(ator_id)`.
-  - UI: rótulos/explicações por papel, chips de estado (`pendente`/`aceita`/`recusada`/`cancelada`), `DialogoConfirmacao`, `Snackbar`, paginação; `X-Total-Count`.
-- **Máquina de estados** (padrão State, `ESTADOS_APOIO`): `Pendente → aceita | recusada | cancelada`; `Aceita`, `Recusada`, `Cancelada` terminais; só `Pendente.transicionar` permitido; `test_padroes.py` verifica.
-- `GET /solicitacoes/{id}/contatos`: só participantes; só quando `aceita`; retorna `estudante_email` + `licenciando_email`. **Sem mensageria interna** — ambas as partes se contatam **por e-mail** depois.
-
-### 3.6 Administrador — gestão de vagas
-
-Exige `gerir_vagas`:
-- `POST /vagas` (201), `PUT /vagas/{id}`, `DELETE /vagas/{id}` (**exclusão lógica** `ativa=false`, 204, `encerrar()`), `GET /admin/vagas` (todas incl. inativas, `limite`/`inicio`, ordenado).
-- Validação `VagaEntrada`: titulo ≤300, empresa ≤200, cidade/área obrigatórias, uf, opcional `escolaridade_minima`, `inscricoes_ate`, `ativa`, **pelo menos um de `url_candidatura` (`HttpUrl`) ou `contato_candidatura`**, `extra="forbid"`.
-- UI `AdminVagasPage`: lista + criar/editar (`FormularioVaga`) + encerrar com confirmação + mensagens; menu admin `/admin/vagas`.
-- Admin gerencia **apenas vagas** (sem admin de usuários/cursos).
-
-### 3.7 Rotas do frontend
-
-| Rota | Papel | Página |
-|---|---|---|
-| `/cursos` | pública | `CursosPage` |
-| `/vagas` | pública | `VagasPage` |
-| `/login` | pública | `LoginPage` |
-| `/cadastro` | pública | `CadastroPage` |
-| `/licenciandos` | `estudante` | `LicenciandosPage` |
-| `/solicitacoes` | `estudante`, `licenciando` | `SolicitacoesPage` |
-| `/meu-perfil` | `licenciando` | `MeuPerfilPage` |
-| `/admin/vagas` | `administrador` | `AdminVagasPage` |
-
-Índice `/` → redireciona `/cursos`; desconhecida `*` → `/cursos`; `ProtectedRoute` por papel; `MainLayout` responsivo; tema MUI acessível; UI em português.
-
-### 3.8 CLI (`python -m backend.cli`)
-
-- `init-db`
-- `importar` (idempotente; cursos por `id`, vagas por `url_candidatura`; imprime contagens JSON)
-- `criar-admin --nome --email` (getpass ×2; confirma igualdade; sem padrão)
+**Privacidade:** os e-mails ficam ocultos até o aceite e só são compartilhados entre as pessoas envolvidas no pedido. A conversa acontece por e-mail, fora da plataforma.
 
 ---
 
-## 4. Referência da API (de `backend/main.py`, contrato em `docs/openapi.json`)
-
-| Método | Caminho | Auth | Observações |
-|---|---|---|---|
-| GET | `/` | público | `{"nome": "Plataforma EJA"}` |
-| POST | `/auth/cadastro` | público | 201; estudante/licenciando |
-| POST | `/auth/login` | público | token 24 h |
-| DELETE | `/auth/sessao` | Bearer | 204 |
-| GET | `/usuarios/me` | Bearer | perfil |
-| GET | `/licenciandos` | Bearer + `solicitar_apoio` | paginado; sem e-mails; `X-Total-Count` |
-| PUT | `/licenciandos/me` | Bearer + `editar_perfil` | perfil de licenciando |
-| POST | `/solicitacoes` | Bearer + `solicitar_apoio` | 201 |
-| GET | `/solicitacoes` | Bearer + `consultar_apoio` | só participantes; paginado; `X-Total-Count` |
-| POST | `/solicitacoes/{id}/aceitar` | Bearer + `responder_apoio` | licenciando; `pendente→aceita` |
-| POST | `/solicitacoes/{id}/recusar` | Bearer + `responder_apoio` | licenciando; `pendente→recusada` |
-| POST | `/solicitacoes/{id}/cancelar` | Bearer + `cancelar_apoio` | estudante; `pendente→cancelada` |
-| GET | `/solicitacoes/{id}/contatos` | Bearer | participante; só `aceita` |
-| GET | `/cursos` | público | `busca`, paginação; `X-Total-Count` |
-| GET | `/vagas` | público | filtros; paginação |
-| POST | `/vagas` | Bearer + `gerir_vagas` | 201 |
-| PUT | `/vagas/{id}` | Bearer + `gerir_vagas` | |
-| DELETE | `/vagas/{id}` | Bearer + `gerir_vagas` | 204 exclusão lógica |
-| GET | `/admin/vagas` | Bearer + `gerir_vagas` | todas; paginado |
-| GET | `/localidades/ufs` | público | proxy IBGE |
-| GET | `/localidades/ufs/{uf}/municipios` | público | proxy IBGE |
-| GET | `/openapi.json`, `/docs` | público | FastAPI |
-
----
-
-## 5. Comportamento transversal
+## 4. Comportamento transversal
 
 - **Validação**: Pydantic estrito; `extra="forbid"`; remoção de espaços; validadores de campo/modelo; formato customizado de **422** `{detail:[{loc,msg,type}]}`.
 - **Erros**: 401 (+`WWW-Authenticate`), 403 `PermissionError`, **409** `ValueError`→conflito + `IntegrityError`→"Registro duplicado ou relação inválida.", 404, 422, 502 (IBGE), 204 vazios. Erros de domínio como `PermissionError`/`ValueError`.
@@ -327,7 +197,7 @@ Exige `gerir_vagas`:
 
 ---
 
-## 6. Testes
+## 5. Testes
 
 **Backend** (`backend/tests/`, pytest; `conftest.py`: SQLite `sqlite://` em memória ou `TEST_DATABASE_URL` exigindo nome `eja_test`; FK ligada; `TestClient`; `app.dependency_overrides`):
 - `test_backend.py` (~820 linhas): auth/papéis, validação, máquina de estados, transições/permissões, privacidade de contatos, paginação/filtros, sementes, sincronia OpenAPI, códigos de erro, 404/409/422…
@@ -339,7 +209,7 @@ Exige `gerir_vagas`:
 
 ---
 
-## 7. Cobertura dos requisitos
+## 6. Cobertura dos requisitos
 
 **Funcionais**
 1. ✅ Buscar cursos por título + filtrar vagas por UF, município, área, escolaridade, sem login.
@@ -355,7 +225,7 @@ Exige `gerir_vagas`:
 
 ---
 
-## 8. O que *não* está (ainda) implementado / lacunas conhecidas
+## 7. O que *não* está (ainda) implementado / lacunas conhecidas
 
 - Sem mensageria interna — contato só por e-mail após liberação.
 - Admin só gerencia **vagas**; sem admin de usuários/cursos.
@@ -369,7 +239,7 @@ Exige `gerir_vagas`:
 
 ---
 
-## 9. Documentação
+## 8. Documentação
 
 - [Backend: execução sem Docker, rotas, regras de domínio e testes](docs/backend.md)
 - [Frontend: organização e testes](frontend/README.md)

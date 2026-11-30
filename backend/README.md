@@ -39,3 +39,46 @@ Para atualizar o contrato após alterar a API:
 ```sh
 uv run --project backend python -c 'import json; from backend.main import app; print(json.dumps(app.openapi(), ensure_ascii=False, indent=2))' > docs/openapi.json
 ```
+
+## Estrutura de pastas
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `main.py` (~373 linhas) | `app` FastAPI: CORS, handlers de exceção customizados (422/403/409/404), todas as rotas |
+| `domain.py` | Modelo de domínio puro (sem banco): `Usuario` (ABC) → `EstudanteEJA`, `Licenciando`, `Administrador`; `SolicitacaoApoio`; `CursoExterno`; `OportunidadeTrabalho`; enums `Escolaridade`, `EstadoSolicitacao`; **padrão State** (`EstadoApoio`, `Pendente`, `Aceita`, `Recusada`, `Cancelada`, `ESTADOS_APOIO`) |
+| `schemas.py` | Schemas Pydantic: estritos (`extra="forbid"`, remoção de espaços, limites de tamanho); `*Entrada`/`*Saida`; validadores (ex.: regras de perfil de licenciando, vaga exige URL ou contato); padrão de UF; senha 12–128 |
+| `database.py` | Tabelas SQLAlchemy Core `usuarios`, `solicitacoes`, `cursos`, `vagas`, `sessoes`; engine/sessão (`DATABASE_URL`, PostgreSQL `postgresql+psycopg`); herança de tabela única; restrições de FK |
+| `security.py` | Hash Argon2; `dummy_hash` (mitigação de timing); emissão/hash/verificação de token; `usuario_atual`; `exigir(usuario, permissao)`; `DB`, `Atual`, `Credenciais` |
+| `cli.py` | `python -m backend.cli` → `init-db`, `importar`, `criar-admin --nome --email` (senha pedida duas vezes; sem admin padrão; rejeita e-mail duplicado) |
+| `importacao.py` | `Importador` (ABC, template method, `@final importar`) → `ImportadorCursos`, `ImportadorVagas`; idempotente |
+| `data/` | Sementes: `catalogo_evg.csv` (catálogo EVG/Escola Virtual com delimitador `|` → `CursoExterno`, `tipo_oferta`, `url_oficial=https://www.escolavirtual.gov.br/curso/{id}`), `vagas_eja.json` (`{"vagas": [...]}`) |
+| `tests/` | pytest `conftest.py`, `test_backend.py`, `test_padroes.py`; SQLite em memória ou `TEST_DATABASE_URL` → `eja_test` isolado; pragma de FK; `TestClient` |
+| `Dockerfile`, `pyproject.toml`, `uv.lock`, `.python-version`, `README.md`, `__init__.py` | Empacotamento/runtime + docs |
+
+
+## Referência da API (de `backend/main.py`, contrato em `docs/openapi.json`)
+
+| Método | Caminho | Auth | Observações |
+|---|---|---|---|
+| GET | `/` | público | `{"nome": "Plataforma EJA"}` |
+| POST | `/auth/cadastro` | público | 201; estudante/licenciando |
+| POST | `/auth/login` | público | token 24 h |
+| DELETE | `/auth/sessao` | Bearer | 204 |
+| GET | `/usuarios/me` | Bearer | perfil |
+| GET | `/licenciandos` | Bearer + `solicitar_apoio` | paginado; sem e-mails; `X-Total-Count` |
+| PUT | `/licenciandos/me` | Bearer + `editar_perfil` | perfil de licenciando |
+| POST | `/solicitacoes` | Bearer + `solicitar_apoio` | 201 |
+| GET | `/solicitacoes` | Bearer + `consultar_apoio` | só participantes; paginado; `X-Total-Count` |
+| POST | `/solicitacoes/{id}/aceitar` | Bearer + `responder_apoio` | licenciando; `pendente→aceita` |
+| POST | `/solicitacoes/{id}/recusar` | Bearer + `responder_apoio` | licenciando; `pendente→recusada` |
+| POST | `/solicitacoes/{id}/cancelar` | Bearer + `cancelar_apoio` | estudante; `pendente→cancelada` |
+| GET | `/solicitacoes/{id}/contatos` | Bearer | participante; só `aceita` |
+| GET | `/cursos` | público | `busca`, paginação; `X-Total-Count` |
+| GET | `/vagas` | público | filtros; paginação |
+| POST | `/vagas` | Bearer + `gerir_vagas` | 201 |
+| PUT | `/vagas/{id}` | Bearer + `gerir_vagas` | |
+| DELETE | `/vagas/{id}` | Bearer + `gerir_vagas` | 204 exclusão lógica |
+| GET | `/admin/vagas` | Bearer + `gerir_vagas` | todas; paginado |
+| GET | `/localidades/ufs` | público | proxy IBGE |
+| GET | `/localidades/ufs/{uf}/municipios` | público | proxy IBGE |
+| GET | `/openapi.json`, `/docs` | público | FastAPI |
