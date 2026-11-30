@@ -1,0 +1,105 @@
+============================= test session starts =============================
+platform win32 -- Python 3.15.2, pytest-9.1.1, pluggy-1.7.0 -- D:\dev\repo\EJA_TAPOO\backend\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\dev\repo\EJA_TAPOO\backend
+configfile: pyproject.toml
+plugins: anyio-4.15.1, cov-7.1.0
+collecting ... collected 74 items
+
+backend\tests\test_backend.py::test_cli_imports_adiados PASSED           [  1%]
+backend\tests\test_backend.py::test_abstracao_polimorfismo_e_encapsulamento PASSED [  2%]
+backend\tests\test_backend.py::test_estados_finais_e_atores[aceitar-2-aceita] PASSED [  4%]
+backend\tests\test_backend.py::test_estados_finais_e_atores[recusar-2-recusada] PASSED [  5%]
+backend\tests\test_backend.py::test_estados_finais_e_atores[cancelar-1-cancelada] PASSED [  6%]
+backend\tests\test_backend.py::test_cadastro_autenticacao_e_logout PASSED [  8%]
+backend\tests\test_backend.py::test_email_unico_normalizado_e_sessao_expirada PASSED [  9%]
+backend\tests\test_backend.py::test_cadastro_invalido[alteracao0] PASSED [ 10%]
+backend\tests\test_backend.py::test_cadastro_invalido[alteracao1] PASSED [ 12%]
+backend\tests\test_backend.py::test_cadastro_invalido[alteracao2] PASSED [ 13%]
+backend\tests\test_backend.py::test_cadastro_invalido[alteracao3] PASSED [ 14%]
+backend\tests\test_backend.py::test_cadastro_invalido[alteracao4] PASSED [ 16%]
+backend\tests\test_backend.py::test_cadastro_invalido[alteracao5] PASSED [ 17%]
+backend\tests\test_backend.py::test_cadastro_invalido[alteracao6] PASSED [ 18%]
+backend\tests\test_backend.py::test_cadastro_invalido[alteracao7] PASSED [ 20%]
+backend\tests\test_backend.py::test_fluxo_apoio_privacidade_e_permissoes PASSED [ 21%]
+backend\tests\test_backend.py::test_novo_pedido_apos_recusa_ou_cancelamento[recusar] PASSED [ 22%]
+backend\tests\test_backend.py::test_novo_pedido_apos_recusa_ou_cancelamento[cancelar] PASSED [ 24%]
+backend\tests\test_backend.py::test_vagas_publicas_filtros_e_gestao PASSED [ 25%]
+backend\tests\test_backend.py::test_importacao_idempotente_e_catalogos PASSED [ 27%]
+backend\tests\test_backend.py::test_admin_nao_sobrescreve_conta PASSED   [ 28%]
+backend\tests\test_backend.py::test_localidades_e_falhas_do_provedor PASSED [ 29%]
+backend\tests\test_backend.py::test_openapi_e_cors PASSED                [ 31%]
+backend\tests\test_backend.py::test_concorrencia_de_transicoes_no_postgresql SKIPPED [ 32%]
+backend\tests\test_backend.py::test_concorrencia_de_pedidos_duplicados SKIPPED [ 33%]
+backend\tests\test_backend.py::test_perfil_completo_do_licenciando PASSED [ 35%]
+backend\tests\test_backend.py::test_gestao_de_vagas_sem_permissao_nao_altera_dados[None-PUT] PASSED [ 36%]
+backend\tests\test_backend.py::test_gestao_de_vagas_sem_permissao_nao_altera_dados[None-DELETE] PASSED [ 37%]
+backend\tests\test_backend.py::test_gestao_de_vagas_sem_permissao_nao_altera_dados[estudante-PUT] PASSED [ 39%]
+backend\tests\test_backend.py::test_gestao_de_vagas_sem_permissao_nao_altera_dados[estudante-DELETE] PASSED [ 40%]
+backend\tests\test_backend.py::test_gestao_de_vagas_sem_permissao_nao_altera_dados[licenciando-PUT] PASSED [ 41%]
+backend\tests\test_backend.py::test_gestao_de_vagas_sem_permissao_nao_altera_dados[licenciando-DELETE] PASSED [ 43%]
+backend\tests\test_backend.py::test_gestao_de_vaga_inexistente[PUT] PASSED [ 44%]
+backend\tests\test_backend.py::test_gestao_de_vaga_inexistente[DELETE] PASSED [ 45%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[GET-/usuarios/me-None] PASSED [ 47%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[GET-/licenciandos-None] PASSED [ 48%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[PUT-/licenciandos/me-corpo2] PASSED [ 50%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[POST-/solicitacoes-corpo3] PASSED [ 51%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[GET-/solicitacoes-None] PASSED [ 52%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[POST-/solicitacoes/1/aceitar-None] PASSED [ 54%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[POST-/solicitacoes/1/recusar-None] PASSED [ 55%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[POST-/solicitacoes/1/cancelar-None] PASSED [ 56%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[GET-/solicitacoes/1/contatos-None] PASSED [ 58%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[POST-/vagas-corpo9] PASSED [ 59%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[PUT-/vagas/1-corpo10] PASSED [ 60%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[DELETE-/vagas/1-None] PASSED [ 62%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[GET-/admin/vagas-None] PASSED [ 63%]
+backend\tests\test_backend.py::test_todas_as_operacoes_privadas_exigem_autenticacao[DELETE-/auth/sessao-None] PASSED [ 64%]
+backend\tests\test_backend.py::test_paginacao_das_listagens PASSED       [ 66%]
+backend\tests\test_backend.py::test_busca_de_cursos_e_caracteres_literais PASSED [ 67%]
+backend\tests\test_backend.py::test_total_de_cursos_no_cabecalho PASSED  [ 68%]
+backend\tests\test_backend.py::test_total_de_licenciandos_no_cabecalho PASSED [ 70%]
+backend\tests\test_backend.py::test_solicitacoes_mais_recentes_primeiro_e_total_no_cabecalho PASSED [ 71%]
+backend\tests\test_backend.py::test_filtros_individuais_e_prazo_de_hoje PASSED [ 72%]
+backend\tests\test_backend.py::test_municipios_valida_corpo_e_uf_enviada PASSED [ 74%]
+backend\tests\test_backend.py::test_respostas_invalidas_do_ibge[503-indispon\xedvel-/localidades/ufs] PASSED [ 75%]
+backend\tests\test_backend.py::test_respostas_invalidas_do_ibge[503-indispon\xedvel-/localidades/ufs/SP/municipios] PASSED [ 77%]
+backend\tests\test_backend.py::test_respostas_invalidas_do_ibge[200-{-/localidades/ufs] PASSED [ 78%]
+backend\tests\test_backend.py::test_respostas_invalidas_do_ibge[200-{-/localidades/ufs/SP/municipios] PASSED [ 79%]
+backend\tests\test_backend.py::test_respostas_invalidas_do_ibge[200-[{"nome":"S\xe3o Paulo"}]-/localidades/ufs] PASSED [ 81%]
+backend\tests\test_backend.py::test_respostas_invalidas_do_ibge[200-[{"nome":"S\xe3o Paulo"}]-/localidades/ufs/SP/municipios] PASSED [ 82%]
+backend\tests\test_backend.py::test_respostas_invalidas_do_ibge[200-[{"id":0,"nome":"S\xe3o Paulo","sigla":"SP"}]-/localidades/ufs] PASSED [ 83%]
+backend\tests\test_backend.py::test_respostas_invalidas_do_ibge[200-[{"id":0,"nome":"S\xe3o Paulo","sigla":"SP"}]-/localidades/ufs/SP/municipios] PASSED [ 85%]
+backend\tests\test_backend.py::test_respostas_invalidas_do_ibge[200-[{"id":35,"nome":null,"sigla":"SP"}]-/localidades/ufs] PASSED [ 86%]
+backend\tests\test_backend.py::test_respostas_invalidas_do_ibge[200-[{"id":35,"nome":null,"sigla":"SP"}]-/localidades/ufs/SP/municipios] PASSED [ 87%]
+backend\tests\test_backend.py::test_cli_inicializacao_importacao_e_administrador PASSED [ 89%]
+backend\tests\test_backend.py::test_cli_senhas_diferentes_nao_criam_admin PASSED [ 90%]
+backend\tests\test_backend.py::test_importacao_invalida_desfaz_transacao PASSED [ 91%]
+backend\tests\test_backend.py::test_sessoes_reais_isolam_erros_e_persistem_contas PASSED [ 93%]
+backend\tests\test_padroes.py::test_state_reconstituido_do_banco[aceitar] PASSED [ 94%]
+backend\tests\test_padroes.py::test_state_reconstituido_do_banco[recusar] PASSED [ 95%]
+backend\tests\test_padroes.py::test_state_reconstituido_do_banco[cancelar] PASSED [ 97%]
+backend\tests\test_padroes.py::test_template_method_ignora_repeticoes_no_arquivo PASSED [ 98%]
+backend\tests\test_padroes.py::test_falha_no_segundo_importador_desfaz_cursos PASSED [100%]
+
+============================== warnings summary ===============================
+backend\.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\dev\repo\EJA_TAPOO\backend\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=============================== tests coverage ================================
+_______________ coverage: platform win32, python 3.15.2-final-0 _______________
+
+Name                    Stmts   Miss Branch BrPart  Cover   Missing
+-------------------------------------------------------------------
+backend\__init__.py         0      0      0      0   100%
+backend\cli.py             45      1     10      1    96%   64
+backend\database.py        25      0      2      0   100%
+backend\domain.py          86      1      4      0    99%   67
+backend\importacao.py      52      2      6      0    97%   31, 35
+backend\main.py           163      0     22      0   100%
+backend\schemas.py         60      0      6      0   100%
+backend\security.py        35      0      6      0   100%
+-------------------------------------------------------------------
+TOTAL                     466      4     56      1    99%
+================== 72 passed, 2 skipped, 1 warning in 11.89s ==================

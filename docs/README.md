@@ -8,6 +8,7 @@ O backend usa Python 3.15.2, FastAPI, SQLAlchemy, PostgreSQL e `uv`. O frontend 
 - [Execução, API, decisões e testes do backend](backend.md).
 - [Organização e testes do frontend](../frontend/README.md).
 - [Diagramas de classes, casos de uso e padrões](uml/README.md).
+- [Relatório de testes de software](relatorios/testes.md).
 - [Publicação](../DEPLOY.md).
 
 O código está em `backend/`, os dados iniciais em `backend/data/`, a interface em `frontend/` e a configuração dos serviços em `compose.yaml`.

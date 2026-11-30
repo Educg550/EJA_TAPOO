@@ -15,3 +15,7 @@ window.scrollTo = () => {};
 // levar mais de 1 s (o padrão) para refletir na tela.
 import { configure } from '@testing-library/react';
 configure({ asyncUtilTimeout: 3000 });
+
+// Pelo mesmo motivo, testes com muitas consultas por papel (paginação, redirecionamentos) passam
+// às vezes dos 5 s padrão do Jest por teste. O limite vale para todos, não só para os mais lentos.
+jest.setTimeout(20000);
