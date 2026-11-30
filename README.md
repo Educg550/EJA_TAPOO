@@ -2,6 +2,13 @@
 
 Sistema web da disciplina MAC0413/TAPOO que reúne, em um só lugar, cursos gratuitos, vagas de trabalho e orientação de estudos para estudantes da Educação de Jovens e Adultos (EJA).
 
+## Acesse
+
+- **Aplicação:** <https://plataforma-eja.onrender.com>
+- **API:** <https://plataforma-eja-api.onrender.com> ([Swagger](https://plataforma-eja-api.onrender.com/docs))
+
+A versão publicada usa o plano gratuito do Render. A API adormece após 15 minutos sem uso, e o primeiro acesso depois disso pode levar cerca de um minuto.
+
 ## O problema
 
 A EJA atende quem não concluiu o ensino fundamental ou médio na idade regular. São, em geral, pessoas que trabalham, procuram emprego ou cuidam da família, e que voltam a estudar para conseguir um trabalho melhor ou continuar a formação.
