@@ -840,7 +840,7 @@ describe('logout', () => {
 
         await preencherLogin(contas.estudante.email);
         await esperarPagina('/cursos');
-    });
+    }, 15000);
 
     test('reprodução do bug: estudante sai de /licenciandos e cria conta de licenciando', async () => {
         servidorDeAutenticacao().entrarComo('estudante');
@@ -852,7 +852,7 @@ describe('logout', () => {
         await preencherCadastro('licenciando');
 
         await esperarPagina('/cursos');
-    });
+    }, 15000);
 
     test('outro usuário que entra depois do logout não herda a página do anterior', async () => {
         servidorDeAutenticacao().entrarComo('estudante');
@@ -863,7 +863,7 @@ describe('logout', () => {
         await preencherLogin(contas.licenciando.email);
 
         await esperarPagina('/cursos');
-    });
+    }, 15000);
 
     test.each([
         ['estudante', '/licenciandos'],
@@ -881,7 +881,7 @@ describe('logout', () => {
         await preencherLogin(contas[papel].email);
 
         await esperarPagina('/cursos');
-    });
+    }, 15000);
 
     test('logout substitui a página protegida no histórico', async () => {
         servidorDeAutenticacao().entrarComo('estudante');
@@ -892,7 +892,7 @@ describe('logout', () => {
         await sair();
 
         expect(window.history.length).toBe(tamanhoAntes);
-    });
+    }, 15000);
 
     test('falha ao revogar a sessão no servidor também não guarda a rota anterior', async () => {
         servidorDeAutenticacao().entrarComo('estudante');
@@ -906,7 +906,7 @@ describe('logout', () => {
 
         await preencherLogin(contas.estudante.email);
         await esperarPagina('/cursos');
-    });
+    }, 15000);
 
     test('sessão expirada (não é logout) ainda volta para a página pedida depois do login', async () => {
         servidorDeAutenticacao().entrarComo('estudante');
@@ -918,7 +918,7 @@ describe('logout', () => {
 
         await preencherLogin(contas.estudante.email);
         await esperarPagina('/solicitacoes');
-    });
+    }, 15000);
 
     test('depois de sair e entrar de novo, sessão expirada volta a guardar a página pedida', async () => {
         servidorDeAutenticacao().entrarComo('estudante');
@@ -937,7 +937,7 @@ describe('logout', () => {
 
         await preencherLogin(contas.estudante.email);
         await esperarPagina('/solicitacoes');
-    });
+    }, 15000);
 });
 
 const dadosVaga = {

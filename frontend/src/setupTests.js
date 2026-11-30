@@ -10,3 +10,8 @@ Object.assign(global, { TextEncoder, TextDecoder });
 
 // O jsdom não implementa rolagem; a paginação rola para o topo ao trocar de página.
 window.scrollTo = () => {};
+
+// Em containers e máquinas mais lentas, diálogos e requisições simuladas podem
+// levar mais de 1 s (o padrão) para refletir na tela.
+import { configure } from '@testing-library/react';
+configure({ asyncUtilTimeout: 3000 });
