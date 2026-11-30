@@ -107,9 +107,9 @@ Vários testes são parametrizados; por isso há mais casos do que funções.
 
 Os percentuais não foram calculados à mão. Cada ferramenta mede a cobertura durante a própria execução dos testes, e os números deste relatório foram copiados dos relatórios que elas geram: a saída no terminal e as páginas HTML mostradas na seção 8. As duas ferramentas não medem exatamente a mesma coisa, por isso os números do backend e do frontend não são diretamente comparáveis.
 
-**Backend: coverage.py, via pytest-cov.**
+**Backend: coverage.py, via pytest-cov.** Registra cada linha executada do pacote `backend` e, com `--cov-branch`, cada lado das decisões (`if`, laços). Os próprios testes ficam fora da conta pela opção `omit` em `backend/pyproject.toml`. O percentual combina instruções e decisões.
 
-**Frontend: Istanbul, via Jest.**
+**Frontend: Istanbul, via Jest.** Com `--coverage`, o Jest instrumenta os arquivos de `src/` ao transpilá-los e mede quatro métricas em separado: instruções, decisões, funções e linhas.
 
 ### Cobertura do backend (linhas e decisões, sem contar os próprios testes)
 
@@ -188,3 +188,13 @@ As imagens abaixo mostram a saída real dos comandos desta execução, com as co
 **Ruff e build de produção do frontend**
 
 ![Ruff sem apontamentos e build de produção compilado com sucesso](evidencias/ruff-e-build.png)
+
+### Logs
+
+A saída completa de cada comando, em texto:
+
+- [Backend no SQLite](evidencias/backend-sqlite.log)
+- [Backend no PostgreSQL](evidencias/backend-postgresql.log)
+- [Ruff](evidencias/ruff.log)
+- [Frontend (Jest), com os avisos do console](evidencias/frontend-jest.log)
+- [Build de produção do frontend](evidencias/frontend-build.log)

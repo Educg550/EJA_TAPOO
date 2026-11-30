@@ -102,5 +102,5 @@ backend\schemas.py         60      0      6      0   100%
 backend\security.py        35      0      6      0   100%
 -------------------------------------------------------------------
 TOTAL                     466      4     56      1    99%
-Coverage HTML written to dir C:\Users\tiago\.claude\jobs\bb285c6b/tmp/shots2/backend-htmlcov
+Coverage HTML written to dir backend-htmlcov
 ====================================== 74 passed, 1 warning in 19.29s =======================================
