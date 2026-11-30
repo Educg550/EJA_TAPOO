@@ -116,7 +116,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build -d
 # Backend: SQLite em memória por padrão (ver docs/backend.md para PostgreSQL)
 uv run --project backend pytest backend/tests -q
 
-# Frontend: requer Node.js 20 ou mais recente
+# Frontend: requer Node.js 20 ou mais recente (a imagem Docker usa Node 24)
 cd frontend && npm ci && npm test
 ```
 

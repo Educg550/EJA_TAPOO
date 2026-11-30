@@ -141,7 +141,7 @@ O Starlette instalado emite um aviso de depreciação do uso de HTTPX pelo clien
 
 ## Revisão final do backend e UML
 
-Revisão repetida em 27/10/2026: os 66 testes passaram novamente no PostgreSQL 17, com 99% de cobertura incluindo decisões. Ruff, formatação, configuração Compose e correspondência do OpenAPI com a aplicação foram conferidos. Os fontes PlantUML foram comparados às classes e aos casos de uso implementados; os dois SVGs foram regenerados e inspecionados visualmente.
+Revisão do backend em 27/10/2026, antes da integração do frontend: os 66 testes existentes na época passaram novamente no PostgreSQL 17, com 99% de cobertura incluindo decisões. Ruff, formatação, configuração Compose e correspondência do OpenAPI com a aplicação foram conferidos. Os fontes PlantUML foram comparados às classes e aos casos de uso implementados; os dois SVGs foram regenerados e inspecionados visualmente.
 
 A imagem final foi construída e iniciada com Compose em ambiente descartável. Foram verificados por HTTP real cadastro, login dos três papéis, consulta e edição do perfil, nomes nas solicitações, aceite, restrição dos contatos, rejeição de transições finais, gestão de vagas e logout. A criação de administrador também foi testada manualmente no terminal. A importação inicial retornou 1.029 cursos e 138 vagas; a repetição não acrescentou registros. As chamadas reais do IBGE retornaram 27 UFs e os municípios de São Paulo com o formato esperado.
 
