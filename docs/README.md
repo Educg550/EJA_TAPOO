@@ -7,10 +7,10 @@ O backend usa Python 3.15.2, FastAPI, SQLAlchemy, PostgreSQL e `uv`. O frontend 
 - [Visão geral, problema, público-alvo, funcionalidades e execução](../README.md).
 - [Execução, API, decisões e testes do backend](backend.md).
 - [Organização e testes do frontend](../frontend/README.md).
-- [Diagramas de classes, casos de uso e padrões](uml/README.md).
-- [Relatório de boas práticas de programação e de POO](relatorios/boas-praticas.md) · [PDF](relatorios/boas-praticas.pdf).
-- [Relatório de Padrões de Projeto e Trade-offs](relatorios/padroes.md) · [PDF](relatorios/padroes.pdf).
-- [Relatório de testes de software](relatorios/testes.md) · [PDF](relatorios/testes.pdf).
-- [Relatório de conceitos de POO aplicados](relatorios/conceitos-poo.md) · [PDF](relatorios/conceitos-poo.pdf).
+- Diagramas UML: [classes](uml/classes.svg), [casos de uso](uml/casos-de-uso.svg) e [padrões](uml/padroes.svg).
+- [Relatório de boas práticas de programação e de POO](relatorios/boas-praticas.pdf).
+- [Relatório de Padrões de Projeto e Trade-offs](relatorios/padroes.pdf).
+- [Relatório de testes de software](relatorios/testes.pdf).
+- [Relatório de conceitos de POO aplicados](relatorios/conceitos-poo.pdf).
 
 O código está em `backend/`, os dados iniciais em `backend/data/`, a interface em `frontend/` e a configuração dos serviços em `compose.yaml`.

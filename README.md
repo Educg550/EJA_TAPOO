@@ -129,23 +129,70 @@ docker run --rm -e CI=true -v "$PWD/src:/app/src:ro" -v "$PWD/public:/app/public
 
 ### Padrões de projeto
 
-Os padrões de projeto ajudam a organizar responsabilidades, reduzir duplicação e facilitar a evolução do sistema. O padrão State concentra as regras de transição e acesso dos estados das solicitações; o Template Method reutiliza o fluxo comum de importação de cursos e vagas, deixando a leitura e a conversão específicas para cada formato. Essas escolhas tornam a manutenção mais eficiente e previsível. Veja os diagramas em [UML da plataforma EJA](./docs/uml/README.md).
+Os padrões de projeto ajudam a organizar responsabilidades, reduzir duplicação e facilitar a evolução do sistema. O padrão State concentra as regras de transição e acesso dos estados das solicitações; o Template Method reutiliza o fluxo comum de importação de cursos e vagas, deixando a leitura e a conversão específicas para cada formato. Essas escolhas tornam a manutenção mais eficiente e previsível. Veja os diagramas de [classes](docs/uml/classes.svg), [casos de uso](docs/uml/casos-de-uso.svg) e [padrões](docs/uml/padroes.svg).
 
 ---
 
 ## 2. Estrutura de pastas
 
-| Entrada | O que é |
-|---|---|
-| `backend/` | Aplicação Python FastAPI |
-| `frontend/` | Aplicação web React |
-| `docs/` | `backend.md`, contrato OpenAPI versionado `openapi.json`, `uml/`, `relatorios/` (os quatro relatórios em Markdown e PDF, as fontes LaTeX em `latex/` e as evidências de teste), `README.md` |
-| `compose.yaml` | Stack Docker Compose: `db` (postgres:17), `api`, `web`; volume `postgres` persistente; banco não exposto ao host; healthcheck; comando `init-db` + uvicorn |
-| `compose.dev.yaml` | Overlay de desenvolvimento: hot reload + fontes montadas (bind mounts) |
-| `.env` / `.env.example` | Variáveis de ambiente; `.env` **não** versionado |
-| `.dockerignore`, `.gitignore`, `.git/` | Arquivos padrão de ignore/VCS |
-| `README.md` | Visão geral, requisitos funcionais/não funcionais, instruções de execução |
-| `Descrição do Trabalho - TAPOO.pdf` | Enunciado original da atividade |
+O pacote de entrega (`.zip`) tem a árvore abaixo, que é o repositório sem as fontes dos documentos.
+
+```text
+plataforma-eja/
+├── README.md                    visão geral, execução, requisitos e esta árvore
+├── compose.yaml                 serviços db (PostgreSQL 17), api e web; volume persistente; healthcheck
+├── compose.dev.yaml             sobreposição de desenvolvimento: hot reload com fontes montadas
+├── .env.example                 modelo do .env (POSTGRES_PASSWORD); o .env não é versionado
+├── .gitignore, .dockerignore
+├── backend/                     API FastAPI (pacote Python)
+│   ├── domain.py                classes de domínio: Usuario e papéis, SolicitacaoApoio (State), vagas e cursos
+│   ├── database.py              mapeamento SQLAlchemy das próprias classes de domínio
+│   ├── schemas.py               DTOs Pydantic de entrada e saída
+│   ├── main.py                  rotas, transações e tratamento de erros
+│   ├── security.py              Argon2 e tokens de sessão
+│   ├── importacao.py            importadores de cursos e vagas (Template Method)
+│   ├── cli.py                   comandos init-db, importar e criar-admin
+│   ├── data/
+│   │   ├── catalogo_evg.csv     catálogo de cursos da Escola Virtual de Governo
+│   │   └── vagas_eja.json       vagas iniciais
+│   ├── tests/
+│   │   ├── conftest.py          banco de teste (SQLite em memória ou PostgreSQL eja_test)
+│   │   ├── test_backend.py      API, domínio, permissões, validação e concorrência
+│   │   └── test_padroes.py      verificação dos padrões de projeto
+│   ├── Dockerfile, pyproject.toml, uv.lock, .python-version
+│   └── README.md
+├── frontend/                    aplicação React (Create React App)
+│   ├── src/
+│   │   ├── App.js, index.js
+│   │   ├── routes.jsx           fonte única das rotas, papéis e menu
+│   │   ├── pages/               Cursos, Vagas, Login, Cadastro, Licenciandos, Solicitações,
+│   │   │                        Meu perfil e administração de vagas
+│   │   ├── components/          layout, rota protegida, paginação, diálogo de confirmação,
+│   │   │                        cartão de licenciando e componentes de vagas
+│   │   ├── context/AuthContext.jsx   sessão, login, cadastro e logout
+│   │   ├── services/            cliente Axios (api.js), tradução de erros e um arquivo por recurso
+│   │   ├── theme/theme.js       tema acessível do Material UI
+│   │   └── App.test.js, routes.test.js, setupTests.js
+│   ├── public/                  index.html, ícones e manifest
+│   ├── Dockerfile, nginx.conf, package.json, package-lock.json
+│   └── README.md
+└── docs/
+    ├── README.md                índice da documentação
+    ├── backend.md               execução sem Docker, rotas, regras de domínio e testes
+    ├── openapi.json             contrato da API, verificado por teste
+    ├── uml/
+    │   ├── classes.svg          diagrama de classes
+    │   ├── casos-de-uso.svg     diagrama de casos de uso
+    │   └── padroes.svg          State e Template Method
+    └── relatorios/
+        ├── boas-praticas.pdf    boas práticas de programação e de POO
+        ├── padroes.pdf          catálogo de padrões de projeto e trade-offs
+        ├── testes.pdf           testes de software
+        ├── conceitos-poo.pdf    conceitos de POO aplicados
+        └── evidencias/          logs e capturas do pytest, do Jest, da cobertura e do Ruff
+```
+
+O [repositório no GitHub](https://github.com/Educg550/EJA_TAPOO) também guarda as fontes desses documentos: os diagramas em PlantUML (`docs/uml/*.puml`), os relatórios em Markdown (`docs/relatorios/*.md`) e em LaTeX (`docs/relatorios/latex/`, gerados com `make`), além do enunciado da atividade.
 
 ### Modelo mental
 
@@ -251,14 +298,12 @@ Todas as funcionalidades abaixo estão implementadas e cobertas por testes autom
 
 - [Backend: execução sem Docker, rotas, regras de domínio e testes](docs/backend.md)
 - [Frontend: organização e testes](frontend/README.md)
-- [Diagramas UML de classes, casos de uso e padrões](docs/uml/README.md)
+- Diagramas UML: [classes](docs/uml/classes.svg), [casos de uso](docs/uml/casos-de-uso.svg) e [padrões](docs/uml/padroes.svg)
 - [Contrato OpenAPI](docs/openapi.json)
 
 ### Relatórios
 
-- [Boas práticas de programação e de POO](docs/relatorios/boas-praticas.md) · [PDF](docs/relatorios/boas-praticas.pdf)
-- [Catálogo de padrões de projeto e trade-offs](docs/relatorios/padroes.md) · [PDF](docs/relatorios/padroes.pdf)
-- [Testes de software](docs/relatorios/testes.md) · [PDF](docs/relatorios/testes.pdf)
-- [Conceitos de POO aplicados](docs/relatorios/conceitos-poo.md) · [PDF](docs/relatorios/conceitos-poo.pdf)
-
-Os PDFs são a versão de entrega. As fontes LaTeX ficam em `docs/relatorios/latex/`; para gerar de novo, rode `make` nessa pasta (requer LuaLaTeX e latexmk).
+- [Boas práticas de programação e de POO](docs/relatorios/boas-praticas.pdf)
+- [Catálogo de padrões de projeto e trade-offs](docs/relatorios/padroes.pdf)
+- [Testes de software](docs/relatorios/testes.pdf)
+- [Conceitos de POO aplicados](docs/relatorios/conceitos-poo.pdf)
