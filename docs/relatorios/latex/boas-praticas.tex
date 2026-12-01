@@ -1,0 +1,169 @@
+\documentclass[11pt,a4paper]{article}
+\newcommand{\nomerelatorio}{Boas Práticas de Programação e Orientação a Objetos}
+\input{preambulo}
+
+\begin{document}
+\capa
+
+Este relatório lista as práticas de programação adotadas na Plataforma EJA e indica, para cada uma, o módulo, a classe ou o trecho em que ela aparece. As referências usam o formato \cod{arquivo:linha} e valem para o estado atual da branch \cod{main}. No fim, a seção~\ref{sec:afastamentos} registra onde o código se afasta dessas práticas e por quê.
+
+\section{Separação de responsabilidades}
+
+O backend tem um módulo por responsabilidade, e as dependências seguem uma só direção:
+
+\begin{xltabular}{\textwidth}{@{}P{4.2cm}LP{3.6cm}@{}}
+\toprule
+\textbf{Módulo} & \textbf{Responsabilidade} & \textbf{Depende de} \\
+\midrule
+\endhead
+\cod{backend/domain.py} & Entidades e regras de negócio & Só a biblioteca padrão \\
+\cod{backend/database.py} & Tabelas e mapeamento das entidades para o banco & \cod{domain} \\
+\cod{backend/schemas.py} & Formato e validação dos dados da API (DTOs) & \cod{domain} (só os enums) \\
+\cod{backend/security.py} & Senhas, tokens de sessão e autorização & \cod{database}, \cod{domain} \\
+\cod{backend/main.py} & Rotas HTTP, transações e tradução de erros & todos os anteriores \\
+\cod{backend/importacao.py} & Carga dos dados iniciais & \cod{domain}, \cod{schemas} \\
+\cod{backend/cli.py} & Comandos de administração & \cod{importacao}, \cod{security} \\
+\bottomrule
+\end{xltabular}
+
+O ponto central é que \cod{domain.py} não importa FastAPI, Pydantic nem SQLAlchemy (\cod{backend/domain.py:1-4}). As regras de negócio, por exemplo \enquote{só o licenciando destinatário aceita um pedido}, podem ser testadas sem banco e sem servidor, como faz \cod{test_abstracao_polimorfismo_e_encapsulamento} (\cod{backend/tests/test_backend.py:74}).
+
+O mapeamento é \textbf{imperativo} (\cod{mapper.map_imperatively}, \cod{backend/database.py:46-57}): o SQLAlchemy recebe as classes de domínio prontas e as associa às tabelas. Assim não existe uma segunda classe \cod{UsuarioModel} para manter em sincronia, e a classe de domínio continua sem nenhuma anotação de banco.
+
+No frontend, a mesma separação aparece assim:
+
+\begin{itemize}
+  \item \cod{src/services/} concentra todo o acesso HTTP. \cod{api.js} configura o cliente Axios e há um arquivo por recurso (\cod{cursos.js}, \cod{vagas.js}, \cod{licenciandos.js}, \cod{solicitacoes.js}). As páginas nunca chamam \cod{axios} diretamente.
+  \item \cod{src/context/AuthContext.jsx} guarda a sessão (token, usuário atual, login, cadastro e logout).
+  \item \cod{src/pages/} monta as telas, e \cod{src/components/} reúne as peças reaproveitadas, como \cod{Paginacao}, \cod{DialogoConfirmacao} e \cod{FormularioVaga}.
+\end{itemize}
+
+\section{Princípios SOLID}
+
+\subsection*{S --- Responsabilidade única}
+
+\begin{itemize}
+  \item \cod{SolicitacaoApoio} (\cod{backend/domain.py:91-120}) verifica \textbf{quem} pode agir. A hierarquia \cod{EstadoApoio} (\cod{backend/domain.py:14-37}) verifica \textbf{se o estado atual} permite a ação. Cada regra fica num único lugar.
+  \item \cod{Importador.importar} (\cod{backend/importacao.py:14-27}) cuida do fluxo de carga e da deduplicação. As subclasses só sabem ler e converter o próprio formato de arquivo.
+  \item \cod{security.py} reúne tudo o que é sessão e autorização. As rotas não calculam hash nem consultam a tabela \cod{sessoes} diretamente, com uma exceção: o logout apaga a sessão em \cod{main.py:139}.
+  \item No frontend, \cod{services/erros.js} só converte erros da API em mensagens e não sabe nada de telas.
+\end{itemize}
+
+\subsection*{O --- Aberto/fechado}
+
+\begin{itemize}
+  \item \textbf{Novos papéis de usuário:} \cod{exigir} (\cod{backend/security.py:59-61}) pergunta ao objeto \cod{usuario.permissoes()} e não testa o tipo. Um papel novo seria uma nova subclasse de \cod{Usuario} com seu próprio \cod{permissoes()}, sem mudar \cod{exigir} nem as rotas.
+  \item \textbf{Novas fontes de dados:} bastaria criar outra subclasse de \cod{Importador} com \cod{registros} e \cod{converter}. O método \cod{importar} é \cod{@final} e não precisa mudar.
+  \item \textbf{Novos estados de pedido:} uma nova subclasse de \cod{EstadoApoio} e uma entrada em \cod{ESTADOS_APOIO} (\cod{backend/domain.py:40-45}).
+  \item \textbf{Novas páginas no frontend:} uma entrada em \cod{src/routes.jsx}. \cod{App.js} cria a rota e \cod{MainLayout} cria o item de menu a partir dessa tabela, sem edição nos dois arquivos.
+\end{itemize}
+
+\subsection*{L --- Substituição de Liskov}
+
+\begin{itemize}
+  \item A dependência \cod{Atual} (\cod{backend/security.py:56}) devolve um \cod{Usuario}, que pode ser \cod{EstudanteEJA}, \cod{Licenciando} ou \cod{Administrador}. Todas as rotas funcionam com qualquer um deles, porque as três subclasses respeitam o mesmo contrato: \cod{permissoes()} devolve um \cod{frozenset[str]}.
+  \item As subclasses de \cod{EstadoApoio} também mantêm o contrato da classe base: ou a operação é permitida, ou lança \cod{ValueError}. Quem chama (\cod{SolicitacaoApoio}) não precisa saber qual estado recebeu.
+\end{itemize}
+
+\subsection*{I --- Segregação de interfaces}
+
+\begin{itemize}
+  \item Em Python não há \cod{interface} explícita. Por isso o princípio aparece nos DTOs: cada rota recebe e devolve só os campos de que precisa. A listagem pública de orientadores usa \cod{LicenciandoSaida} (\cod{backend/schemas.py:82-86}), sem e-mail. O próprio usuário recebe \cod{MeuPerfilSaida} (\cod{backend/schemas.py:77-79}). Os e-mails dos participantes só saem em \cod{ContatosSaida} (\cod{backend/schemas.py:109-111}).
+  \item As permissões são pequenas e específicas (\cod{"solicitar_apoio"}, \cod{"responder_apoio"}, \cod{"gerir_vagas"}\dots) em vez de um único nível de acesso genérico.
+\end{itemize}
+
+\subsection*{D --- Inversão de dependência}
+
+\begin{itemize}
+  \item O domínio não depende do banco; é o banco (\cod{database.py}) que depende do domínio.
+  \item As rotas recebem sessão do banco e usuário autenticado por \textbf{injeção de dependência} do FastAPI (\cod{DB}, \cod{Atual}, \cod{Credenciais} em \cod{backend/security.py:18-19,56}). Nos testes, \cod{conftest.py:40} troca a sessão real por uma de SQLite em memória com \cod{app.dependency_overrides[session]}, sem alterar nenhuma rota.
+  \item \cod{Importador.importar} recebe a \cod{Session} de quem chama e nunca faz \cod{commit}. Quem decide o limite da transação é \cod{cli.py:53}, com \cod{db.begin()}.
+\end{itemize}
+
+\section{Nomenclatura consistente}
+
+\begin{itemize}
+  \item \textbf{Idioma único:} domínio, código, mensagens e interface em português, com os termos do glossário do projeto: \cod{EstudanteEJA}, \cod{Licenciando}, \cod{SolicitacaoApoio}, \cod{OportunidadeTrabalho}, \cod{CursoExterno}.
+  \item \textbf{Sufixos fixos nos DTOs:} \cod{*Entrada} para o que chega (\cod{VagaEntrada}) e \cod{*Saida} para o que sai (\cod{VagaSaida}, \cod{UsuarioSaida}), herdando das bases \cod{Entrada} e \cod{Saida} (\cod{backend/schemas.py:30,66}).
+  \item \textbf{Métodos como verbos do domínio:} \cod{aceitar}, \cod{recusar}, \cod{cancelar}, \cod{autorizar_contatos}, \cod{encerrar}.
+  \item \textbf{Enums para valores fechados:} \cod{EstadoSolicitacao} e \cod{Escolaridade} são \cod{StrEnum} (\cod{backend/domain.py:7,48}), o que evita strings soltas para estados e níveis de escolaridade.
+  \item \textbf{Convenções da API:} paginação sempre com \cod{limite} e \cod{inicio} (aliases \cod{Limite} e \cod{Inicio}, \cod{backend/main.py:62-63}), total no cabeçalho \cod{X-Total-Count} e respostas 204 sem corpo.
+  \item \textbf{Frontend:} páginas terminam em \cod{Page} (\cod{VagasPage.jsx}), e cada arquivo de \cod{services/} leva o nome do recurso da API que acessa.
+  \item \textbf{Estilo verificado por ferramenta:} \cod{ruff check} e \cod{ruff format --check} (linha de 100 colunas, \cod{backend/pyproject.toml}) rodam sem apontamentos (\cod{docs/relatorios/evidencias/ruff.log}).
+\end{itemize}
+
+\section{Baixo acoplamento e alta coesão}
+
+\begin{itemize}
+  \item \textbf{Fonte única de rotas no frontend:} \cod{src/routes.jsx} descreve caminho, componente, papéis e item de menu de cada tela. \cod{App.js:20} e \cod{MainLayout.jsx:87} leem essa tabela, e a função \cod{destinoPermitido} (\cod{src/routes.jsx:74}) também. Mudar o papel de uma tela altera rota, menu e redirecionamento pós-login de uma vez.
+  \item \textbf{Cliente HTTP isolado:} o token entra em todas as requisições por um interceptor (\cod{src/services/api.js:14-23}), e um segundo interceptor trata a sessão expirada (\cod{api.js:25-35}). As páginas não lidam com cabeçalhos.
+  \item \textbf{Cadastro de vagas reaproveitado:} \cod{ImportadorVagas.converter} (\cod{backend/importacao.py:70-81}) valida as vagas iniciais com o mesmo \cod{VagaEntrada} da rota \cod{POST /vagas}. Uma regra nova sobre vagas vale nos dois caminhos.
+  \item \textbf{Coesão das classes de domínio:} \cod{OportunidadeTrabalho.encerrar()} (\cod{backend/domain.py:147}) fica na própria vaga. A rota \cod{DELETE /vagas/{id}} (\cod{backend/main.py:336-340}) só localiza a vaga e chama o método.
+\end{itemize}
+
+\section{Tratamento de erros nas bordas do sistema}
+
+O domínio sinaliza erros com exceções comuns do Python e não conhece códigos HTTP. A tradução para HTTP acontece uma única vez, em handlers globais na borda da aplicação (\cod{backend/main.py:67-94}):
+
+\begin{xltabular}{\textwidth}{@{}P{4.2cm}LP{3.4cm}@{}}
+\toprule
+\textbf{Exceção} & \textbf{Origem típica} & \textbf{Resposta} \\
+\midrule
+\endhead
+\cod{PermissionError} & Ator errado em \cod{SolicitacaoApoio._transicionar} & 403 \\
+\cod{ValueError} & Estado não permite a operação (\cod{EstadoApoio}) & 409 \\
+\cod{IntegrityError} & Índice único ou restrição do banco violada & 409, mensagem genérica \\
+\cod{RequestValidationError} & Pydantic rejeitou a entrada & 422 em formato próprio \\
+\cod{httpx.HTTPError} e afins & API do IBGE fora do ar ou com resposta inesperada & 502 (\cod{main.py:351-363}) \\
+\bottomrule
+\end{xltabular}
+
+Alguns cuidados nesse ponto:
+
+\begin{itemize}
+  \item O 422 devolve só \cod{loc}, \cod{msg} e \cod{type} (\cod{main.py:67-77}), sem ecoar os valores enviados. Assim uma senha digitada errado não volta na resposta.
+  \item O 409 de \cod{IntegrityError} não repete a mensagem do banco, que poderia expor nomes de tabelas e colunas.
+  \item A falha do IBGE usa \cod{raise ... from None} (\cod{main.py:363}) para não vazar o rastro interno.
+  \item No frontend, a outra ponta da borda é \cod{extrairMensagemErro} (\cod{src/services/erros.js}): ela converte qualquer erro da API numa frase para o usuário, inclusive a falta de conexão. O \cod{AuthContext} separa um 401, que encerra a sessão, de falhas temporárias de rede, que mantêm o token e oferecem \enquote{Tentar novamente} (\cod{src/context/AuthContext.jsx:40-50}).
+\end{itemize}
+
+\section{Validação da entrada e defesa em profundidade}
+
+\begin{itemize}
+  \item \textbf{DTOs estritos:} toda entrada herda de \cod{Entrada}, com \cod{extra="forbid"} (\cod{backend/schemas.py:30-31}). Um campo não previsto, como \cod{"tipo": "administrador"} no cadastro, é rejeitado com 422, sem passar em silêncio.
+  \item \textbf{Tipos com restrição:} \cod{Nome}, \cod{Texto}, \cod{Senha} e \cod{UF} (\cod{backend/schemas.py:18-26}) concentram tamanho, remoção de espaços e formato. A sigla de UF é conferida contra as 27 unidades da federação.
+  \item \textbf{Regras entre campos:} \cod{Cadastro.validar_perfil} (\cod{schemas.py:50-58}) exige disciplinas e disponibilidade só do licenciando. \cod{VagaEntrada.validar_candidatura} (\cod{schemas.py:144-148}) exige link ou contato.
+  \item \textbf{O banco repete as regras críticas}, para o caso de um dado entrar por outro caminho: \cod{CheckConstraint} no tipo de usuário, no estado do pedido, na carga horária dos cursos e na forma de candidatura (\cod{backend/database.py:44,67-68,105,123}). O índice único parcial \cod{conexao_unica} (\cod{database.py:70-77}) impede dois pedidos pendentes ou aceitos entre o mesmo par.
+\end{itemize}
+
+\section{Segurança e privacidade}
+
+\begin{itemize}
+  \item \textbf{Senhas} com Argon2 via \cod{PasswordHash.recommended()} (\cod{backend/security.py:15}).
+  \item \textbf{Login sem revelar e-mails cadastrados:} se o e-mail não existe, a senha é comparada com um \cod{dummy_hash} (\cod{backend/main.py:129}). Assim o tempo de resposta não revela quais e-mails estão cadastrados.
+  \item \textbf{Tokens} aleatórios de 32 bytes (\cod{secrets.token_urlsafe}), guardados no banco só como SHA-256 (\cod{security.py:22-38}). Um vazamento da tabela \cod{sessoes} não permite reutilizar as sessões. As sessões vencidas são apagadas a cada novo login.
+  \item \textbf{E-mails} só aparecem depois do aceite e só para os dois participantes, por \cod{GET /solicitacoes/{id}/contatos} (\cod{main.py:242-249}), que antes chama \cod{autorizar_contatos}.
+  \item \textbf{Atributos sensíveis fora de logs:} \cod{senha_hash} é declarado com \cod{field(repr=False)} (\cod{backend/domain.py:62}) e não aparece ao imprimir um usuário.
+  \item \textbf{Concorrência:} as transições de pedido travam a linha com \cod{with_for_update()} (\cod{main.py:228-234}). Assim duas respostas simultâneas não aceitam e recusam o mesmo pedido. Isso é verificado contra PostgreSQL real em dois testes (ver o Relatório de Testes de Software).
+\end{itemize}
+
+\section{Configuração, contrato e automação}
+
+\begin{itemize}
+  \item \textbf{Configuração por ambiente:} \cod{DATABASE_URL}, \cod{CORS_ORIGINS} e \cod{REACT_APP_API_URL} vêm de variáveis de ambiente, e o \cod{.env} não é versionado. O mesmo código roda localmente no Docker Compose e no Render.
+  \item \textbf{Recursos criados sob demanda:} o motor do banco só é criado no primeiro uso (\cod{@lru_cache} em \cod{backend/database.py:136-138}). Módulos usados só em alguns caminhos (\cod{httpx}, \cod{json}, \cod{getpass}) são carregados com \cod{lazy import} do Python 3.15 (\cod{main.py:11}, \cod{cli.py:3-4}).
+  \item \textbf{Contrato da API versionado:} \cod{docs/openapi.json} precisa ser idêntico a \cod{app.openapi()}. O teste \cod{test_openapi_e_cors} (\cod{backend/tests/test_backend.py:392}) falha se alguém muda uma rota sem atualizar o contrato.
+  \item \textbf{Padrões verificados por teste:} \cod{backend/tests/test_padroes.py} confere o comportamento do State após recarregar do banco e a idempotência do Template Method.
+\end{itemize}
+
+\section{Onde o código se afasta dessas práticas}\label{sec:afastamentos}
+
+\begin{itemize}
+  \item \textbf{\cod{main.py} concentra todas as rotas} (373 linhas). Separar em \cod{APIRouter} por recurso seria o passo seguinte se a API crescesse. Com cerca de 20 rotas, um arquivo único ainda é fácil de percorrer.
+  \item \textbf{Permissões como strings.} Um erro de digitação em \cod{exigir(usuario, "gerir_vaga")} não é detectado antes da execução: a rota apenas responderia 403. Um \cod{StrEnum} de permissões resolveria isso, mas os testes de cada rota já cobrem esse risco.
+  \item \textbf{Escolha do tipo de usuário no cadastro.} A rota \cod{cadastrar} (\cod{main.py:113-120}) decide entre \cod{Licenciando} e \cod{EstudanteEJA} com um \cod{if}. Com só dois tipos cadastráveis, uma fábrica não compensaria (ver o Catálogo de Padrões de Projeto, seção 4).
+  \item \textbf{Atributos de classe implícitos em \cod{Importador}.} \cod{arquivo}, \cod{entidade} e \cod{chave} não são declarados na classe base, e esquecê-los numa subclasse só falha em execução. O trade-off está descrito no Catálogo de Padrões de Projeto, seção 2.
+  \item \textbf{Sem migrações de banco.} \cod{init-db} apenas cria as tabelas (\cod{cli.py:50-51}). Mudar o esquema em produção exige recriar o banco. Para o escopo do trabalho, isso foi aceito conscientemente.
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,203 @@
+\documentclass[11pt,a4paper]{article}
+\newcommand{\nomerelatorio}{Conceitos de POO Aplicados}
+\input{preambulo}
+
+\begin{document}
+\capa
+
+Este relatório mostra onde a Plataforma EJA usa abstração, encapsulamento, herança e polimorfismo, com trechos do próprio código, e explica o motivo de cada uso. A seção~\ref{sec:nao-aplicados} trata dos pontos em que o grupo decidiu \textbf{não} aplicar esses conceitos.
+
+A maior parte da orientação a objetos está no backend, em \cod{backend/domain.py}. Esse módulo não depende de FastAPI nem de SQLAlchemy, e o diagrama de classes (\cod{docs/uml/classes.svg}) e o de padrões (\cod{docs/uml/padroes.svg}) representam as mesmas classes. O teste \cod{test_abstracao_polimorfismo_e_encapsulamento} (\cod{backend/tests/test_backend.py:74}) verifica os três conceitos centrais de uma vez.
+
+\section{Abstração}
+
+\subsection{\texttt{Usuario}: classe abstrata com operação abstrata}
+
+A plataforma tem três tipos de pessoa (estudante da EJA, licenciando e administrador). Todas fazem login e têm nome, e-mail e senha, mas ninguém é \enquote{só um usuário}. \cod{Usuario} representa o que elas têm em comum e declara a pergunta que toda conta precisa responder, sem respondê-la:
+
+\begin{lstlisting}[language=Python,title={\small\cod{backend/domain.py:58-67}}]
+@dataclass(kw_only=True)
+class Usuario(ABC):
+    nome_exibicao: str
+    email: str
+    senha_hash: str = field(repr=False)
+    id: int = field(init=False)
+
+    @abstractmethod
+    def permissoes(self) -> frozenset[str]:
+        raise NotImplementedError
+\end{lstlisting}
+
+Como \cod{permissoes()} é abstrato, o Python impede a criação de um \cod{Usuario} genérico. O teste confere isso:
+
+\begin{lstlisting}[language=Python]
+with pytest.raises(TypeError):
+    Usuario(nome_exibicao="A", email="a@example.com", senha_hash="hash")
+\end{lstlisting}
+
+A abstração continua no banco: o mapeamento usa \cod{polymorphic_abstract=True} (\cod{backend/database.py:46-51}). Assim o SQLAlchemy também nunca grava uma linha de usuário sem papel definido, e a restrição \cod{CHECK (tipo IN (...))} reforça a regra.
+
+\subsection{\texttt{Importador}: o \enquote{como importar} separado do \enquote{o que importar}}
+
+\cod{Importador(ABC)} (\cod{backend/importacao.py:14-35}) descreve o processo de carga sem saber de onde vêm os dados. Ele declara dois métodos abstratos: \cod{registros(arquivo)}, que lê o arquivo, e \cod{converter(linha)}, que transforma uma linha numa entidade. \cod{cli.importar} (\cod{backend/cli.py:18-24}) usa os importadores só pelo método \cod{importar(db, pasta)}, sem saber se o arquivo é CSV ou JSON.
+
+\subsection{O domínio como abstração do mundo real}
+
+As classes de domínio guardam só o que a plataforma precisa saber. \cod{CursoExterno} (\cod{backend/domain.py:123-130}) representa um curso que acontece fora da plataforma: título, carga horária, prazo e link oficial. Não há módulos, aulas nem progresso do aluno. A orientação entre licenciando e estudante também acontece fora, por e-mail, e por isso \cod{SolicitacaoApoio} modela apenas o pedido e o aceite, sem mensagens.
+
+\section{Encapsulamento}
+
+\subsection{O estado do pedido só muda pelos métodos do domínio}
+
+O estado de uma \cod{SolicitacaoApoio} é a informação mais sensível do sistema, porque decide quando os e-mails são liberados. Ele fica num atributo protegido, \cod{_estado}, e é exposto só para leitura pela propriedade \cod{estado}:
+
+\begin{lstlisting}[language=Python,title={\small\cod{backend/domain.py:91-109}}]
+@dataclass(kw_only=True)
+class SolicitacaoApoio:
+    estudante_id: int
+    licenciando_id: int
+    id: int = field(init=False)
+    _estado: str = field(default_factory=lambda: EstadoSolicitacao.PENDENTE, init=False)
+    criada_em: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+    @property
+    def estado(self) -> EstadoSolicitacao:
+        return EstadoSolicitacao(self._estado)
+
+    def aceitar(self, ator_id: int):
+        self._transicionar(ator_id, self.licenciando_id, EstadoSolicitacao.ACEITA)
+\end{lstlisting}
+
+Algumas consequências:
+
+\begin{itemize}
+  \item \cod{_estado} tem \cod{init=False}. Ninguém cria um pedido já aceito: todo pedido nasce \cod{pendente}.
+  \item A propriedade não tem \emph{setter}. Assim, \cod{pedido.estado = "aceita"} lança \cod{AttributeError}, como verifica o teste (\cod{test_backend.py:89-90}).
+  \item O único caminho para mudar o estado é \cod{aceitar}, \cod{recusar} ou \cod{cancelar}. Cada um verifica quem está agindo e delega ao estado atual a decisão de permitir ou não. A rota (\cod{backend/main.py:225-239}) só chama o método e não consegue pular essas verificações.
+\end{itemize}
+
+No banco, \cod{_estado} é mapeado para a coluna \cod{estado} (\cod{backend/database.py:78-82}). O encapsulamento vale também para objetos recarregados do PostgreSQL.
+
+\subsection{Dados sensíveis ficam dentro do objeto}
+
+\begin{itemize}
+  \item \cod{senha_hash} é declarado com \cod{repr=False} (\cod{backend/domain.py:62}). Imprimir um usuário num log não mostra o hash.
+  \item Nenhum DTO de saída tem \cod{senha_hash}. Os e-mails dos outros usuários só saem por \cod{ContatosSaida}, e a rota chama \cod{solicitacao.autorizar_contatos(usuario.id)} antes (\cod{backend/main.py:242-249}). A regra de quem pode ver contatos está na classe \cod{SolicitacaoApoio} (\cod{domain.py:117-120}), não espalhada pelas rotas.
+  \item O token de sessão é encapsulado em \cod{security.py}: o resto do sistema só conhece \cod{emitir_token}, \cod{token_hash} e a dependência \cod{Atual}.
+\end{itemize}
+
+\subsection{Comportamento junto dos dados}
+
+\cod{OportunidadeTrabalho.encerrar()} (\cod{backend/domain.py:147-148}) fica na própria vaga. Hoje o método só muda \cod{ativa} para \cod{False}, mas a rota (\cod{main.py:336-340}) não precisa saber disso. Se encerrar uma vaga um dia exigir outra regra, por exemplo registrar a data, a mudança fica num só lugar. O nome do método também deixa claro que encerrar não apaga, e o histórico é preservado.
+
+\subsection{No frontend}
+
+O frontend não usa classes (ver seção~\ref{sec:nao-aplicados}), mas aplica a mesma ideia com módulos e contextos:
+
+\begin{itemize}
+  \item \cod{AuthContext.jsx} esconde o token e o \cod{localStorage}. As telas recebem só \cod{usuario}, \cod{autenticado}, \cod{login}, \cod{logout} e \cod{possuiPapel(papeis)}, sem ler o armazenamento diretamente.
+  \item \cod{services/api.js} esconde a configuração do Axios e o cabeçalho \cod{Authorization}. As páginas chamam funções como \cod{listarSolicitacoes()} e não sabem qual URL ou cabeçalho é usado.
+\end{itemize}
+
+\section{Herança}
+
+\subsection{Papéis de usuário}
+
+\begin{arvore}
+Usuario (abstrata)
+├── EstudanteEJA
+├── Licenciando      (+ disciplinas, disponibilidade)
+└── Administrador
+\end{arvore}
+
+As três subclasses herdam nome, e-mail, senha e identificador. \cod{Licenciando} acrescenta \cod{disciplinas} e \cod{disponibilidade} (\cod{backend/domain.py:76-82}), que só fazem sentido para quem orienta. A herança evita repetir os campos comuns e permite que login, sessão e listagem tratem todos como \cod{Usuario}.
+
+No banco, a hierarquia usa \textbf{herança de tabela única}: uma tabela \cod{usuarios} com a coluna discriminadora \cod{tipo} (\cod{backend/database.py:34-57}). Com apenas uma subclasse adicionando dois campos, essa opção sai mais simples do que uma tabela por classe, que exigiria \emph{joins} em todo login.
+
+\subsection{Estados do pedido}
+
+\cod{Pendente}, \cod{Aceita}, \cod{Recusada} e \cod{Cancelada} herdam de \cod{EstadoApoio} (\cod{backend/domain.py:14-37}). A classe base proíbe tudo por padrão, e cada subclasse sobrescreve só o que libera. \cod{Recusada} e \cod{Cancelada} não sobrescrevem nada: herdam os dois bloqueios. Os detalhes estão no Catálogo de Padrões de Projeto, seção~1.
+
+\subsection{Importadores}
+
+\cod{ImportadorCursos} e \cod{ImportadorVagas} herdam de \cod{Importador} o método \cod{importar}, que é \cod{@final} e por isso não pode ser sobrescrito (\cod{backend/importacao.py:15}). Herda-se o algoritmo inteiro, e as subclasses só preenchem as etapas variáveis.
+
+\subsection{DTOs}
+
+Nos schemas, a herança carrega configuração e campos comuns:
+
+\begin{itemize}
+  \item \cod{Entrada} e \cod{Saida} (\cod{backend/schemas.py:30-31,66-67}) existem só para fixar a configuração do Pydantic: rejeitar campos extras na entrada e ler atributos de objetos na saída. Todo DTO herda de uma das duas.
+  \item \cod{Cadastro(Login)} (\cod{schemas.py:44}): o cadastro tem tudo do login (e-mail, senha e a normalização do e-mail em minúsculas) e acrescenta nome, tipo e campos de licenciando.
+  \item \cod{MeuPerfilSaida(UsuarioSaida)} e \cod{UFSaida(LocalidadeSaida)} (\cod{schemas.py:77,119}) estendem uma saída que já existe.
+\end{itemize}
+
+\subsection{No frontend}
+
+O único caso é \cod{ContaCriadaSemLoginError extends Error} (\cod{frontend/src/context/AuthContext.jsx:7-13}). O cadastro pode dar certo e o login automático em seguida falhar. A subclasse permite que \cod{CadastroPage.jsx:75} identifique esse caso com \cod{instanceof} e mostre \enquote{conta criada, faça login} em vez de um erro genérico.
+
+\section{Polimorfismo}
+
+\subsection{Autorização por papel sem \texttt{if} de tipo}
+
+Esse é o principal uso de polimorfismo no projeto. Toda rota protegida chama \cod{exigir}:
+
+\begin{lstlisting}[language=Python,title={\small\cod{backend/security.py:59-61}}]
+def exigir(usuario: Usuario, permissao: str):
+    if permissao not in usuario.permissoes():
+        raise HTTPException(403, "Seu papel não permite esta operação.")
+\end{lstlisting}
+
+\cod{exigir} não pergunta se o usuário é estudante ou administrador; chama \cod{permissoes()}, e cada subclasse responde com o seu conjunto:
+
+\begin{xltabular}{\textwidth}{@{}P{4cm}L@{}}
+\toprule
+\textbf{Classe} & \textbf{\texttt{permissoes()}} \\
+\midrule
+\endhead
+\cod{EstudanteEJA} & \cod{solicitar_apoio}, \cod{cancelar_apoio}, \cod{consultar_apoio} \\
+\cod{Licenciando} & \cod{responder_apoio}, \cod{consultar_apoio}, \cod{editar_perfil} \\
+\cod{Administrador} & \cod{gerir_vagas} \\
+\bottomrule
+\end{xltabular}
+
+A alternativa seria uma cadeia de \cod{if usuario.tipo == "administrador"} em cada rota, que precisaria ser revisada a cada papel novo.
+
+O polimorfismo também funciona na leitura do banco. \cod{select(Usuario)} em \cod{login} e em \cod{usuario_atual} (\cod{backend/main.py:128}, \cod{backend/security.py:41-53}) devolve uma instância da subclasse certa, escolhida pela coluna \cod{tipo}. Por isso \cod{usuario.permissoes()} já chega com o comportamento do papel.
+
+\subsection{Estados do pedido}
+
+\cod{SolicitacaoApoio} chama \cod{ESTADOS_APOIO[self.estado].transicionar(...)} e \cod{...autorizar_contatos()} (\cod{backend/domain.py:106,120}). O mesmo método se comporta de forma diferente conforme o objeto: em \cod{Pendente} muda o estado, nos demais lança \cod{ValueError}. Em \cod{Aceita}, \cod{autorizar_contatos} libera os e-mails, e nos outros estados bloqueia.
+
+\subsection{Importadores}
+
+\cod{cli.importar} chama \cod{importar} nos dois importadores, e cada um executa a sua versão de \cod{registros} e \cod{converter}: \cod{csv.DictReader} com \cod{|} num caso, \cod{json.load} no outro.
+
+\subsection{Ação escolhida pelo nome}
+
+A rota \cod{POST /solicitacoes/{id}/{acao}} aceita só \cod{aceitar}, \cod{recusar} ou \cod{cancelar} (tipo \cod{Literal}) e chama o método de mesmo nome com \cod{getattr(solicitacao, acao)(usuario.id)} (\cod{backend/main.py:237}). Uma única rota atende as três ações, e cada método aplica a regra de quem pode agir.
+
+\section{Onde os conceitos não foram aplicados, e por quê}\label{sec:nao-aplicados}
+
+{\small
+\begin{xltabular}{\textwidth}{@{}P{2.7cm}P{4.6cm}L@{}}
+\toprule
+\textbf{Ponto} & \textbf{O que foi feito} & \textbf{Motivo} \\
+\midrule
+\endhead
+Papéis entre si & \cod{Administrador} \textbf{não} herda de \cod{Licenciando} nem de \cod{EstudanteEJA}, e não há \enquote{superusuário} & Os papéis não são especializações uns dos outros. Um administrador gerencia vagas, mas não pede nem dá orientação. Herdar faria o administrador ganhar permissões que não deve ter. \\
+Cursos e vagas & \cod{CursoExterno} e \cod{OportunidadeTrabalho} não têm classe base comum (como \cod{Recurso} ou \cod{Oferta}) & Os dois têm \cod{titulo}, mas por coincidência: nenhum código trata cursos e vagas da mesma forma. Uma base comum seria herança só para reaproveitar um campo. \\
+Domínio e DTOs & \cod{VagaEntrada} e \cod{VagaSaida} não herdam de \cod{OportunidadeTrabalho} e repetem os campos & Os DTOs dependem do protocolo HTTP e do Pydantic, e o domínio não deve depender deles. A repetição é o custo aceito; o trade-off está no Catálogo de Padrões de Projeto, seção~3. \\
+\cod{VagaEntrada} × \cod{VagaSaida} & Sem base comum entre as duas & Uma valida o que chega (com \cod{extra="forbid"} e regras entre campos), a outra projeta o que sai (com \cod{id} e leitura de atributos). As configurações são opostas. \\
+\cod{EstadoApoio} & Classe base comum, \textbf{não} \cod{ABC} & A base tem comportamento padrão útil (bloquear). Com métodos abstratos, \cod{Recusada} e \cod{Cancelada} teriam de repetir os mesmos \cod{raise}. \\
+Enums & \cod{EstadoSolicitacao} e \cod{Escolaridade} são \cod{StrEnum}, não hierarquias de classes & São valores sem comportamento próprio. O comportamento que depende do estado fica em \cod{EstadoApoio}; o enum é o que vai para o banco. \\
+Perfil do licenciando & A rota atribui \cod{disciplinas} e \cod{disponibilidade} diretamente (\cod{main.py:175-176}), sem método no domínio & Não há regra de negócio além do formato, que o DTO \cod{PerfilLicenciando} já valida. Um \emph{setter} que só repassa valores esconderia a falta de regra. \\
+Vagas na edição & \cod{atualizar_vaga} copia os campos do DTO com \cod{setattr} (\cod{main.py:329-331}) & Mesmo motivo: a vaga não tem invariante própria além das já validadas por \cod{VagaEntrada} e pelas restrições do banco. O único comportamento real, encerrar, está em \cod{encerrar()}. \\
+Privacidade em Python & \cod{_estado} é protegido só por convenção, e \cod{Pendente.transicionar} escreve nele & Python não tem \cod{private}. O estado \cod{Pendente} precisa alterar o pedido, e as duas classes formam uma unidade no mesmo módulo. Código de fora usa só a propriedade e os métodos públicos. \\
+Frontend & Componentes funcionais com \emph{hooks}, sem classes (exceto a subclasse de \cod{Error}) & É a forma recomendada pelo React atual. O reaproveitamento vem de composição: componentes comuns, \cod{AuthContext} e a tabela de rotas, que associa caminho, componente e papéis sem herança. \\
+Camadas extras & Sem \cod{Repository}, \cod{Unit of Work} ou \cod{Factory} próprios & A \cod{Session} do SQLAlchemy já cumpre esses papéis, e as entidades são simples de construir. Ver o Catálogo de Padrões de Projeto, seção~4. \\
+\bottomrule
+\end{xltabular}
+}
+
+\end{document}

@@ -1,0 +1,122 @@
+% Preâmbulo comum aos quatro relatórios. Compilar com LuaLaTeX (ver Makefile).
+\usepackage{fontspec}
+\usepackage[brazil]{babel}
+\setmainfont{Latin Modern Roman}
+\setsansfont{Latin Modern Sans}
+\setmonofont{DejaVu Sans Mono}[Scale=0.82]
+
+\usepackage[a4paper,margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{microtype}
+\usepackage{setspace}
+\setstretch{1.15}
+\usepackage[hang,flushmargin]{footmisc}
+\usepackage{csquotes}
+
+\usepackage{xcolor}
+\definecolor{destaque}{HTML}{1F4E79}
+\definecolor{fundocodigo}{HTML}{F5F7FA}
+\definecolor{bordacodigo}{HTML}{C9D1DB}
+\definecolor{comentario}{HTML}{6A737D}
+\definecolor{palavra}{HTML}{8A1F64}
+\definecolor{textocadeia}{HTML}{0B6E4F}
+
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{xltabular}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.25}
+
+\usepackage{enumitem}
+\setlist{itemsep=0.25em,topsep=0.4em}
+
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries\color{destaque}\raggedright}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\raggedright}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.6em}{0.6em}
+\titlespacing*{\subsection}{0pt}{1.2em}{0.4em}
+
+% Código em linha: texto literal (aceita _, {}, # e espaços sem escapar), ver codigo.lua.
+\usepackage{url}
+\directlua{dofile("codigo.lua")}
+\newcommand{\cod}[1]{\texttt{\directlua{codigo("\luaescapestring{\detokenize{#1}}")}}}
+\setlength{\emergencystretch}{3em}
+
+\usepackage{listings}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{fundocodigo},
+  frame=single,
+  rulecolor=\color{bordacodigo},
+  framesep=6pt,
+  xleftmargin=6pt,
+  xrightmargin=6pt,
+  aboveskip=0.9em,
+  belowskip=0.9em,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  showstringspaces=false,
+  upquote=true,
+  extendedchars=true,
+  morekeywords={with,as},
+  keywordstyle=\color{palavra}\bfseries,
+  commentstyle=\color{comentario}\itshape,
+  stringstyle=\color{textocadeia},
+}
+% Blocos de texto pré-formatado com caracteres Unicode (árvores), que o listings desalinha.
+\lstdefinestyle{shell}{language={},keywordstyle={},stringstyle={}}
+\usepackage{fvextra}
+\DefineVerbatimEnvironment{arvore}{Verbatim}{frame=single,rulecolor=\color{bordacodigo},framesep=6pt,fontsize=\small,xleftmargin=6pt,xrightmargin=6pt}
+
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{comentario}Plataforma EJA}
+\fancyhead[R]{\small\color{comentario}\nomerelatorio}
+\fancyfoot[C]{\small Página \thepage\ de \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\usepackage[hidelinks]{hyperref}
+\hypersetup{colorlinks=true,linkcolor=destaque,urlcolor=destaque}
+
+% Capa comum. Antes de \begin{document}, defina \nomerelatorio.
+\newcommand{\capa}{%
+  \hypersetup{pageanchor=false}
+  \begin{titlepage}
+    \centering
+    {\large\bfseries UNIVERSIDADE DE SÃO PAULO\par}
+    {\large Instituto de Matemática e Estatística\par}
+    \vspace{0.6em}
+    {\large MAC0413 --- TAPOO\par}
+    \vfill
+    {\Huge\bfseries\color{destaque}\nomerelatorio\par}
+    \vspace{1.2em}
+    {\Large Plataforma EJA\par}
+    \vspace{0.4em}
+    {\large\itshape Cursos, vagas e orientação para estudantes da\\Educação de Jovens e Adultos\par}
+    \vfill
+    \begin{tabular}{ll}
+      \toprule
+      \textbf{Integrante} & \textbf{NUSP} \\
+      \midrule
+      Rafael Dias & 14804152 \\
+      Tiago Hudler & 11203631 \\
+      Sebastian Aguilera Novoa & 14551147 \\
+      Vinicius Gomes Paz & 14611140 \\
+      Eduardo Guedes & 13672752 \\
+      \bottomrule
+    \end{tabular}
+    \vfill
+    {\small Aplicação: \url{https://plataforma-eja.onrender.com}\par}
+    \vspace{1.5em}
+    {\large São Paulo, dezembro de 2026\par}
+  \end{titlepage}
+  \hypersetup{pageanchor=true}
+  \tableofcontents
+  \clearpage
+}

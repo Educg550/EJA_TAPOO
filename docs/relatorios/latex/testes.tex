@@ -1,0 +1,253 @@
+\documentclass[11pt,a4paper]{article}
+\newcommand{\nomerelatorio}{Relatório de Testes de Software}
+\input{preambulo}
+\usepackage{float}
+\graphicspath{{../evidencias/}}
+
+% Captura de tela das evidências, limitada à área útil da página.
+\newcommand{\evidencia}[2]{%
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{#1}
+    \caption{#2}
+  \end{figure}
+}
+
+\begin{document}
+\capa
+
+Este relatório descreve como a Plataforma EJA foi testada: a estratégia adotada, as ferramentas, o que cada suíte cobre, o que ficou fora do escopo e as evidências de execução.
+
+\section{Versão testada e ambiente}
+
+\begin{xltabular}{\textwidth}{@{}P{3.8cm}L@{}}
+\toprule
+\textbf{Item} & \textbf{Valor} \\
+\midrule
+\endhead
+Sistema operacional & Windows 10 Pro 10.0.19045 \\
+Backend & Python 3.15.2, pytest 9.1.1, pytest-cov 7.1.0 (coverage.py 7.17.0), FastAPI 0.162.0, SQLAlchemy 2.0.55 \\
+Banco de dados & SQLite em memória e PostgreSQL 17.12 em contêiner Docker descartável \\
+Frontend & Node 22.20.0, npm 11.21.3, Jest 27.5.1 (via react-scripts 5), React Testing Library 16, user-event 13 \\
+Análise estática & Ruff (lint e verificação de formatação) \\
+\bottomrule
+\end{xltabular}
+
+\section{Estratégia}
+
+Os testes seguem uma pirâmide em três níveis, mais verificações estáticas. Cada nível responde a uma pergunta diferente.
+
+\paragraph{Unitários.} Verificam as regras de negócio diretamente nas classes de \cod{backend/domain.py}: que \cod{Usuario} é abstrata e não pode ser instanciada, que cada subclasse devolve suas próprias permissões (polimorfismo), que o estado de uma \cod{SolicitacaoApoio} não pode ser atribuído de fora (encapsulamento) e que as transições do padrão State só são aceitas a partir de \cod{pendente} e pelo participante correto. São rápidos e independem de fatores externos como bancos de dados. No frontend, \cod{routes.test.js} testa da mesma forma a função pura \cod{destinoPermitido}, que decide para onde cada papel pode ser levado depois do login ou do cadastro.
+
+\paragraph{Integração.} A maior parte da suíte do backend. Cada teste chama a API real do FastAPI pelo \cod{TestClient}, com uma sessão SQLAlchemy real. A fixture \cod{db} (\cod{backend/tests/conftest.py}) apaga e recria todas as tabelas a cada caso, então os testes não dependem uns dos outros. Por padrão o banco é SQLite em memória; com \cod{TEST_DATABASE_URL} a mesma suíte roda com um PostgreSQL. Por segurança, a fixture se recusa a rodar se o banco não se chamar \cod{eja_test}.
+
+Dependências externas são isoladas:
+
+\begin{itemize}
+  \item O serviço de localidades do IBGE é substituído com \cod{monkeypatch} por respostas \cod{httpx} controladas, inclusive timeouts e respostas com o formato inválido.
+  \item A senha digitada na CLI é simulada.
+\end{itemize}
+
+\paragraph{Interface.} Cada teste renderiza o \cod{<App />} inteiro em uma rota, com roteamento, \cod{AuthContext}, layout e páginas reais, e simula o usuário com \cod{user-event}: digita, clica, confirma diálogos. Somente o cliente HTTP (\cod{services/api}) é substituído por \cod{jest.mock}, com respostas no mesmo formato que o Axios entrega, inclusive o cabeçalho \cod{X-Total-Count}.
+
+Os elementos são localizados como uma pessoa ou um leitor de tela os encontraria: por papel, rótulo e nome acessível (\cod{getByRole('button', { name: 'Solicitar apoio' })}). Assim, os testes também verificam que os controles têm nomes acessíveis.
+
+Os cenários são escritos do ponto de vista de cada papel de usuário (visitante, estudante, licenciando, administrador), na forma de critérios de aceitação: \enquote{estudante cancela um pedido pendente}, \enquote{administrador cadastra, edita e encerra uma vaga} etc.
+
+\paragraph{Verificações estáticas e de build.}
+
+\begin{itemize}
+  \item \cod{ruff check} e \cod{ruff format --check} garantem estilo e ausência de erros comuns no backend.
+  \item O build de produção do frontend roda com \cod{CI=true}, em que qualquer aviso do ESLint vira erro.
+\end{itemize}
+
+\section{Como executar}\label{sec:executar}
+
+Backend, na raiz do repositório:
+
+\begin{lstlisting}[style=shell]
+uv run --project backend pytest backend/tests -v --cov=backend --cov-branch --cov-config=backend/pyproject.toml --cov-report=term-missing
+uv run --project backend ruff check backend
+uv run --project backend ruff format --check backend
+\end{lstlisting}
+
+Para incluir os testes de concorrência, suba um PostgreSQL descartável com um banco chamado \cod{eja_test} e aponte a suíte para ele:
+
+\begin{lstlisting}[style=shell]
+docker run -d --rm --name eja-test-pg -e POSTGRES_USER=eja -e POSTGRES_PASSWORD=<senha> -e POSTGRES_DB=eja_test -p 127.0.0.1:55432:5432 postgres:17
+export TEST_DATABASE_URL='postgresql+psycopg://eja:<senha>@127.0.0.1:55432/eja_test'
+uv run --project backend pytest backend/tests -v -rs --cov=backend --cov-branch --cov-config=backend/pyproject.toml --cov-report=term-missing
+docker stop eja-test-pg
+\end{lstlisting}
+
+Frontend, dentro de \cod{frontend/}:
+
+\begin{lstlisting}[style=shell]
+CI=true npx react-scripts test --watchAll=false --coverage --verbose
+CI=true npm run build
+\end{lstlisting}
+
+\section{O que foi coberto}
+
+\subsection{Backend: 74 casos em 34 funções de teste}
+
+Vários testes são parametrizados; por isso há mais casos do que funções.
+
+{\small
+\begin{xltabular}{\textwidth}{@{}P{3.2cm}rL@{}}
+\toprule
+\textbf{Área} & \textbf{Casos} & \textbf{O que é verificado} \\
+\midrule
+\endhead
+Domínio e padrões de projeto & 10 & Abstração de \cod{Usuario}, permissões polimórficas, estado só de leitura. Transições e atores do State, inclusive o estado reconstituído a partir do banco. Template Method dos importadores: ignora repetições e desfaz tudo se o segundo importador falhar. Imports adiados da CLI. \\
+Contas, autenticação e autorização & 26 & Cadastro, login e logout com revogação do token. E-mail único e normalizado. Sessão expirada. Oito entradas de cadastro inválidas. Administrador não sobrescreve conta existente. Sessões reais por requisição, isoladas após um erro de unicidade. As 14 operações privadas recusam acesso sem token. \\
+Solicitações de apoio & 7 & Fluxo completo: pedido, aceite, recusa e cancelamento. E-mails só são liberados após o aceite e só para os dois participantes. Novo pedido permitido após recusa ou cancelamento. Perfil completo do licenciando. Ordem das mais recentes para as mais antigas e total em \cod{X-Total-Count}. Duas transições simultâneas no mesmo pedido: só uma vence. Dois pedidos simultâneos iguais: só um é criado. \\
+Catálogos e vagas & 16 & Filtros de vagas por UF, município, área e escolaridade, isolados e combinados, e prazo de inscrição igual a hoje. Busca de cursos com caracteres literais (\texttt{\%}, \cod{_}). Paginação nas cinco listagens persistidas. Totais de cursos e licenciandos no cabeçalho. Cadastro, edição e encerramento de vagas só por administrador (6 combinações de papel e método), sem alterar dados. Vaga inexistente devolve 404. Importação idempotente. Importação inválida desfaz a transação. \\
+Localidades (IBGE) & 12 & UFs e municípios. UF inválida devolve 422. Timeout do provedor e cinco formatos de resposta inválida, testados nas duas rotas, devolvem 502 sem quebrar a API. \\
+CLI & 2 & \cod{init-db}, \cod{importar} e \cod{criar-admin} de ponta a ponta. Senhas diferentes na confirmação não criam o administrador. \\
+Contrato HTTP & 1 & Documento OpenAPI publicado e CORS restrito às origens configuradas. \\
+\bottomrule
+\end{xltabular}
+}
+
+\subsection{Frontend: 128 testes em 2 arquivos}
+
+\cod{App.test.js} tem 89 cenários que renderizam a aplicação inteira; \cod{routes.test.js} tem 39 testes unitários das regras de rota. Vários são parametrizados com \cod{test.each}.
+
+{\small
+\begin{xltabular}{\textwidth}{@{}P{3.2cm}rL@{}}
+\toprule
+\textbf{Página / fluxo} & \textbf{Cenários} & \textbf{O que é verificado} \\
+\midrule
+\endhead
+Catálogo de cursos (\cod{/cursos}) & 6 & Listagem inicial. Busca por título volta à primeira página. Paginação em grupos de cinco com o total formatado. Último grupo incompleto bloqueia o avanço. Mensagem para busca sem resultados. Erro com opção de tentar de novo. \\
+Buscar orientadores (\cod{/licenciandos}) & 8 & Cartões com disciplinas e disponibilidade. Indicação de pedido pendente ou aceito, inclusive além dos cem pedidos mais recentes. Envio com diálogo de confirmação. Cancelar o diálogo não envia nada. Pedido repetido (409) é explicado no diálogo. Paginação. Erro com nova tentativa. \\
+Minhas solicitações (\cod{/solicitacoes}) & 9 & Estado de cada pedido. Estado vazio leva o estudante à busca e o licenciando ao perfil. O estudante cancela. O licenciando aceita ou recusa. O e-mail da outra parte aparece após o aceite. Pedido já respondido (409) avisa e recarrega. Paginação. \\
+Meu perfil (\cod{/meu-perfil}) & 6 & Dados atuais e prévia do cartão. Adicionar e remover disciplinas e salvar. Edição bloqueada durante a gravação. Disciplina repetida é recusada, ignorando maiúsculas e minúsculas. Texto digitado sem clicar em \enquote{Adicionar} também é salvo. Perfil sem disciplinas não é enviado. Erro da API é exibido. \\
+Autenticação e rotas protegidas & 6 & Visitante é redirecionado ao login e volta à página pedida depois de entrar. Credenciais incorretas mostram a mensagem da API. Falha temporária ao verificar a sessão mantém o token. Sessão expirada (401) remove o token. Conta criada com falha no login automático orienta a entrar manualmente. \\
+Vagas (\cod{/vagas} e \cod{/admin/vagas}) & 3 & Visitante pagina e combina filtros, e limpar volta à primeira página. O administrador cadastra, edita e encerra uma vaga, que permanece no histórico. A gestão exige login e papel de administrador. \\
+Redirecionamento por papel após cadastro, login e logout & 51 & Depois do cadastro (14) e do login (17), o usuário volta à página de origem só se o seu papel puder acessá-la; senão vai para \cod{/cursos}. Exemplo: um licenciando que se cadastra vindo de \cod{/licenciandos}, página só de estudantes, vai para \cod{/cursos}. Quem já está autenticado e abre \cod{/login} ou \cod{/cadastro} é redirecionado (8). No logout (12): a rota anterior não é guardada, a página protegida é substituída no histórico e outro usuário que entra em seguida não herda a página do anterior, mesmo se a revogação no servidor falhar. Uma sessão expirada, que não é logout, continua voltando à página pedida. \\
+Regras de rota (\cod{routes.test.js}, unitários) & 39 & Matriz completa rota × papel, gerada a partir da própria tabela de rotas, para que uma rota nova entre na verificação sozinha. Nenhum destino devolvido é uma rota proibida para o papel. \cod{/login} e \cod{/cadastro} nunca são destino, para não haver ciclo de redirecionamento. Rota inexistente, subcaminho, prefixo parcial, URL externa, caminho relativo e origens inválidas (\cod{undefined}, \cod{null}, número, objeto) levam à página inicial. Barra no final é tolerada. Sem usuário ou com papel desconhecido, só rotas públicas são liberadas. \\
+\bottomrule
+\end{xltabular}
+}
+
+\section{Resultados e cobertura}
+
+\begin{xltabular}{\textwidth}{@{}P{4.4cm}Lr@{}}
+\toprule
+\textbf{Suíte} & \textbf{Resultado} & \textbf{Tempo} \\
+\midrule
+\endhead
+Backend e SQLite & 72 passaram, 2 ignorados (os testes de concorrência, que exigem PostgreSQL) & 11,9 s \\
+Backend e PostgreSQL 17.12 & \textbf{74 passaram}, nenhum ignorado & 19,3 s \\
+Ruff (lint e formatação) & Sem apontamentos; 12 arquivos já formatados & --- \\
+Frontend (Jest) & \textbf{128 passaram} em 2 suítes, em três execuções seguidas (ver seção~\ref{sec:observacoes}) & 134,2 s \\
+Build de produção do frontend & Compilado sem avisos; JS com 215 kB após gzip & --- \\
+\bottomrule
+\end{xltabular}
+
+\subsection{Como a cobertura foi medida}
+
+Os percentuais não foram calculados à mão. Cada ferramenta mede a cobertura durante a própria execução dos testes, e os números deste relatório foram copiados dos relatórios que elas geram: a saída no terminal e as páginas HTML mostradas na seção~\ref{sec:evidencias}. As duas ferramentas não medem exatamente a mesma coisa, por isso os números do backend e do frontend não são diretamente comparáveis.
+
+\paragraph{Backend: coverage.py, via pytest-cov.} Registra cada linha executada do pacote \cod{backend} e, com \cod{--cov-branch}, cada lado das decisões (\cod{if}, laços). Os próprios testes ficam fora da conta pela opção \cod{omit} em \cod{backend/pyproject.toml}. O percentual combina instruções e decisões.
+
+\paragraph{Frontend: Istanbul, via Jest.} Com \cod{--coverage}, o Jest instrumenta os arquivos de \cod{src/} ao transpilá-los e mede quatro métricas em separado: instruções, decisões, funções e linhas.
+
+\subsection{Cobertura do backend (linhas e decisões, sem contar os próprios testes)}
+
+\begin{xltabular}{\textwidth}{@{}Lrrrrr@{}}
+\toprule
+\textbf{Módulo} & \textbf{Instruções} & \textbf{Não executadas} & \textbf{Decisões} & \textbf{Parciais} & \textbf{Cobertura} \\
+\midrule
+\endhead
+\cod{main.py} (API) & 163 & 0 & 22 & 0 & 100\% \\
+\cod{schemas.py} & 60 & 0 & 6 & 0 & 100\% \\
+\cod{security.py} & 35 & 0 & 6 & 0 & 100\% \\
+\cod{database.py} & 25 & 0 & 2 & 0 & 100\% \\
+\cod{domain.py} & 86 & 1 & 4 & 0 & 99\% \\
+\cod{importacao.py} & 52 & 2 & 6 & 0 & 97\% \\
+\cod{cli.py} & 45 & 1 & 10 & 1 & 96\% \\
+\midrule
+\textbf{Total} & \textbf{466} & \textbf{4} & \textbf{56} & \textbf{1} & \textbf{99\%} \\
+\bottomrule
+\end{xltabular}
+
+As quatro linhas não executadas são esperadas:
+
+\begin{itemize}
+  \item \cod{domain.py:67} é o corpo do método abstrato \cod{Usuario.permissoes()}.
+  \item \cod{importacao.py:31} e \cod{importacao.py:35} são os corpos dos métodos abstratos \cod{registros()} e \cod{converter()} do Template Method. Nenhuma subclasse concreta os chama.
+  \item \cod{cli.py:64} é a chamada de \cod{main()} dentro do bloco \cod{if __name__ == "__main__"}. A CLI é testada chamando \cod{main()} diretamente.
+\end{itemize}
+
+\subsection{Cobertura do frontend}
+
+\begin{xltabular}{\textwidth}{@{}Lr@{}}
+\toprule
+\textbf{Métrica} & \textbf{Cobertura} \\
+\midrule
+\endhead
+Instruções & 91,00\% \\
+Decisões (branches) & 81,09\% \\
+Funções & 86,50\% \\
+Linhas & 91,66\% \\
+\bottomrule
+\end{xltabular}
+
+As páginas do domínio ficam entre 88\% e 100\% de instruções. \cod{routes.jsx}, os componentes compartilhados (\cod{DialogoConfirmacao}, \cod{Paginacao}, \cod{ProtectedRoute}, \cod{CartaoLicenciando}) e o \cod{AuthContext} têm entre 98\% e 100\% de linhas. Os números mais baixos têm explicação:
+
+\begin{itemize}
+  \item \cod{services/api.js} (33\%) é a camada substituída pelo \cod{jest.mock} em \cod{App.test.js}. Só o carregamento do módulo é executado, porque \cod{routes.test.js} o importa indiretamente sem a simulação. Os interceptadores que anexam o token e tratam o 401 não rodam.
+  \item \cod{index.js} (0\%) é o ponto de entrada que monta a aplicação no navegador.
+  \item \cod{services/erros.js} (55\%): só parte dos códigos HTTP traduzidos em mensagens aparece nos cenários.
+  \item \cod{components/vagas/ListaVagas.jsx} (78\% de linhas): faltam cenários para erro ao carregar vagas, para o botão \enquote{Tentar novamente} e para a volta automática de página quando a página atual fica vazia.
+\end{itemize}
+
+\section{O que ficou fora do escopo}
+
+\begin{itemize}
+  \item \textbf{Testes de ponta a ponta no navegador} com frontend e backend reais juntos (Cypress ou Playwright). A integração entre as duas camadas é garantida por duas pontas: o backend testa o contrato HTTP real, e o frontend testa o consumo desse contrato com respostas simuladas no mesmo formato. A combinação foi verificada manualmente, rodando a aplicação localmente com dados de exemplo para estudante e licenciando.
+  \item \textbf{Chamadas reais ao IBGE.} Os testes automatizados usam respostas simuladas para não depender da rede nem da disponibilidade do serviço externo.
+  \item \textbf{Terminal interativo da CLI.} A entrada de senha é simulada.
+  \item \textbf{Desempenho, carga e segurança ofensiva} (testes de invasão). Não fazem parte do escopo da disciplina.
+  \item \textbf{Layout responsivo e auditoria completa de acessibilidade.} O jsdom não calcula layout. Os testes verificam apenas nomes acessíveis e papéis ARIA dos controles usados.
+  \item \textbf{Integração contínua.} Não há pipeline automático no repositório; as suítes são executadas manualmente com os comandos da seção~\ref{sec:executar}.
+  \item \textbf{Ambiente publicado.} As suítes automatizadas rodam localmente e não acessam a aplicação publicada no Render. A conferência dela segue o roteiro manual da seção 4 de \cod{DEPLOY.md} (\enquote{Validar a URL da entrega}).
+\end{itemize}
+
+\section{Observações da execução}\label{sec:observacoes}
+
+\begin{itemize}
+  \item Com os limites padrão da Testing Library (1 s por espera) e do Jest (5 s por teste), testes diferentes falhavam por tempo esgotado a cada execução. As consultas por papel são lentas no jsdom com o Material UI, e um diálogo que está fechando mantém o resto da página oculto para elas até o fim da transição. Em \cod{frontend/src/setupTests.js}, as esperas passaram a 3 s e cada teste a 20 s. As esperas continuam terminando assim que a condição é atendida, então só o teto aumenta. Com o limite de 5 s, uma das execuções desta versão ainda falhou em 2 de 128 testes (paginação de cursos e um redirecionamento após cadastro). Com o limite de 20 s, a suíte passou em três execuções seguidas.
+  \item O Jest emitiu 314 avisos \cod{act(...)}. Desses, 190 vêm de \cod{AuthProvider}, 118 da animação de clique (\cod{TouchRipple}) dos botões do Material UI e 6 de \cod{MeuPerfilPage}. Indicam atualizações de estado assíncronas depois do fim de uma interação. Não fazem nenhum teste falhar, mas são candidatos a ajuste para reduzir o ruído e o risco de testes instáveis.
+  \item O Starlette emite um aviso de depreciação do uso de \cod{httpx} pelo \cod{TestClient}. A suíte passa; a migração fica para uma atualização das ferramentas de teste.
+  \item O frontend foi testado com Node 22. As imagens Docker do projeto usam Node 24.
+\end{itemize}
+
+\section{Evidências}\label{sec:evidencias}
+
+\subsection{Logs}
+
+A saída completa de cada comando, em texto, está versionada na pasta \cod{docs/relatorios/evidencias}:
+
+\begin{itemize}
+  \item Backend no SQLite: \cod{backend-sqlite.log}
+  \item Backend no PostgreSQL: \cod{backend-postgresql.log}
+  \item Ruff: \cod{ruff.log}
+  \item Frontend (Jest), com os avisos do console: \cod{frontend-jest.log}
+  \item Build de produção do frontend: \cod{frontend-build.log}
+\end{itemize}
+
+\subsection{Capturas de tela}
+
+As imagens abaixo mostram a saída real dos comandos desta execução, com as cores do terminal. A saída foi capturada em arquivo e renderizada em uma página de terminal, e as páginas HTML de cobertura geradas pelo coverage.py e pelo Istanbul foram fotografadas com o Chrome em modo headless. Na captura do Jest, a opção \cod{--silent} oculta os avisos do console para deixar visíveis a lista de cenários e a tabela de cobertura. A senha do banco descartável aparece mascarada (\cod{***}) na linha de comando.
+
+\evidencia{backend-pytest.png}{Backend: 74 testes no PostgreSQL 17, com cobertura no terminal (99\%).}
+\evidencia{backend-cobertura.png}{Backend: relatório HTML de cobertura (coverage.py), com total de 99\%.}
+\evidencia{frontend-cobertura.png}{Frontend: relatório HTML de cobertura (Istanbul), com 91\% das instruções.}
+\evidencia{frontend-jest.png}{Frontend: 128 testes do Jest aprovados em 2 suítes, com a tabela de cobertura no terminal. A saída completa, legível, está em \cod{frontend-jest.log}.}
+\evidencia{ruff-e-build.png}{Ruff sem apontamentos e build de produção do frontend compilado com sucesso.}
+
+\end{document}

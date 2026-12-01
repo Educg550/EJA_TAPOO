@@ -1,0 +1,196 @@
+\documentclass[11pt,a4paper]{article}
+\newcommand{\nomerelatorio}{Catálogo de Padrões de Projeto e Trade-offs}
+\input{preambulo}
+
+% Tabela de análise exigida pelo enunciado (seção 2.5.2).
+\newenvironment{analisepadrao}{%
+  \small
+  \xltabular{\textwidth}{@{}P{2.3cm}LLL@{}}
+  \toprule
+  \textbf{Padrão} & \textbf{Problema no projeto} & \textbf{Alternativa considerada} & \textbf{Trade-off da escolha} \\
+  \midrule
+  \endhead
+}{%
+  \bottomrule
+  \endxltabular
+}
+
+\begin{document}
+\capa
+
+No desenvolvimento do backend da Plataforma EJA, a aplicação de padrões de projeto foi restrita aos pontos em que havia variação real de comportamento ou necessidade clara de isolamento entre camadas. Em vez de espalhar abstrações preventivas pelo código, o grupo concentrou o uso de padrões comportamentais do catálogo GoF em dois fluxos específicos --- o ciclo de vida das solicitações de apoio (\emph{State}) e a rotina de carga inicial de dados (\emph{Template Method}) --- combinados ao padrão arquitetural \emph{Data Transfer Object} (DTO) na fronteira da API HTTP. Padrões mais pesados de persistência e criação, como \emph{Repository}, \emph{Unit of Work} e \emph{Factory} próprios, foram avaliados e descartados de forma consciente.
+
+\section{State (\texttt{SolicitacaoApoio} e hierarquia \texttt{EstadoApoio})}\label{sec:state}
+
+\begin{analisepadrao}
+State (GoF --- Comportamental) &
+Controlar o ciclo de vida de \cod{SolicitacaoApoio} (\cod{pendente}, \cod{aceita}, \cod{recusada}, \cod{cancelada}), garantindo que transições só ocorram a partir de \cod{pendente} e que os e-mails de contato só sejam liberados em \cod{aceita}, inclusive após a entidade ser recarregada do PostgreSQL pelo ORM. &
+Verificações condicionais (\cod{if}/\cod{elif}) sobre o enum \cod{EstadoSolicitacao} diretamente em \cod{aceitar}, \cod{recusar}, \cod{cancelar} e \cod{autorizar_contatos}, ou controle dessas regras espalhado nos endpoints da API. &
+Separa as regras que dependem do estado em classes pequenas e preserva a persistência simples via enum; por outro lado, acrescenta cinco classes (\cod{EstadoApoio} e quatro subclasses) e uma tabela de despacho (\cod{ESTADOS_APOIO}) para um autômato pequeno, com apenas quatro estados e duas operações variáveis. \\
+\end{analisepadrao}
+
+A implementação está concentrada em \cod{backend/domain.py}, sem qualquer dependência de FastAPI ou SQLAlchemy. O modelo separa duas responsabilidades distintas: verificar \textbf{quem} pode acionar uma operação e verificar \textbf{se o estado atual} permite aquela operação. A checagem de ator permanece em \cod{SolicitacaoApoio} (garantindo que apenas o licenciando destinatário aceite ou recuse, apenas o estudante cancele e apenas os dois participantes consultem contatos), enquanto as regras dependentes do estado são delegadas para a hierarquia \cod{EstadoApoio}:
+
+\begin{lstlisting}[language=Python]
+class EstadoApoio:
+    def transicionar(self, solicitacao, destino: EstadoSolicitacao):
+        raise ValueError("Somente solicitações pendentes podem ser alteradas.")
+
+    def autorizar_contatos(self):
+        raise ValueError("Os contatos são liberados somente após o aceite.")
+
+
+class Pendente(EstadoApoio):
+    def transicionar(self, solicitacao, destino: EstadoSolicitacao):
+        solicitacao._estado = destino
+
+
+class Aceita(EstadoApoio):
+    def autorizar_contatos(self):
+        return None
+
+
+class Recusada(EstadoApoio):
+    pass
+
+
+class Cancelada(EstadoApoio):
+    pass
+\end{lstlisting}
+
+A classe base \cod{EstadoApoio} adota uma política restritiva por padrão, lançando \cod{ValueError} tanto para transições quanto para liberação de contatos. Cada subclasse sobrescreve apenas o que passa a ser permitido naquele ponto do ciclo de vida: \cod{Pendente} habilita \cod{transicionar}, \cod{Aceita} libera \cod{autorizar_contatos} e os estados finais \cod{Recusada} e \cod{Cancelada} herdam ambos os bloqueios sem repetir código.
+
+Um detalhe prático da integração com o ORM motivou uma adaptação em relação à forma clássica do padrão. Como \cod{SolicitacaoApoio} é mapeada diretamente para o banco de dados, armazenar apenas uma referência em memória ao objeto de estado quebraria quando a entidade fosse reconstituída a partir do PostgreSQL. Por isso, o atributo persistido continua sendo \cod{_estado: str} (exposto como \cod{EstadoSolicitacao} pela propriedade \cod{estado}), e o despacho para o comportamento ocorre a cada chamada por meio do dicionário \cod{ESTADOS_APOIO}, que reutiliza instâncias sem estado próprio:
+
+\begin{lstlisting}[language=Python]
+def _transicionar(
+    self, ator_id: int, responsavel_id: int, estado: EstadoSolicitacao
+):
+    if ator_id != responsavel_id:
+        raise PermissionError(
+            "Esta operação pertence ao participante responsável."
+        )
+    ESTADOS_APOIO[self.estado].transicionar(self, estado)
+
+
+def autorizar_contatos(self, ator_id: int):
+    if ator_id not in (self.estudante_id, self.licenciando_id):
+        raise PermissionError("Acesso restrito aos participantes.")
+    ESTADOS_APOIO[self.estado].autorizar_contatos()
+\end{lstlisting}
+
+Esse comportamento pós-persistência é verificado diretamente em \cod{backend/tests/test_padroes.py} pelo teste parametrizado \cod{test_state_reconstituido_do_banco}. O teste executa uma transição (\cod{aceitar}, \cod{recusar} ou \cod{cancelar}), faz \cod{db.commit()}, limpa o cache de sessão com \cod{db.expunge_all()} e recarrega o registro com \cod{db.get(SolicitacaoApoio, id)}, confirmando que um pedido reconstituído continua rejeitando novas transições e restringindo contatos conforme o estado salvo.
+
+O custo dessa modelagem aparece na leitura e na proporção de código auxiliar. \cod{Recusada} e \cod{Cancelada} são classes vazias (\cod{pass}) que existem apenas para tornar o conjunto de estados explícito na hierarquia e no diagrama \cod{docs/uml/padroes.puml}. Para uma máquina de estados com apenas duas operações sensíveis ao estado, dois \cod{if} simples em \cod{SolicitacaoApoio} teriam menos indireção e menos linhas. A abstração se justifica mais pela clareza estrutural e pela facilidade de acrescentar novos estados (como uma eventual expiração automática ou encerramento de mentoria) sem multiplicar ramificações dentro da entidade.
+
+\section{Template Method (\texttt{Importador}, \texttt{ImportadorCursos} e \texttt{ImportadorVagas})}\label{sec:template}
+
+\begin{analisepadrao}
+Template Method (GoF --- Comportamental) &
+Importar duas bases iniciais em formatos diferentes (\cod{catalogo_evg.csv} delimitado por \cod{|} e \cod{vagas_eja.json}), garantindo consulta prévia de chaves no banco, deduplicação dentro do arquivo e idempotência em reexecuções dentro da mesma transação. &
+Escrever duas funções procedurais independentes em \cod{importacao.py} repetindo o laço de carga e deduplicação, ou usar \emph{Strategy} injetando objetos de leitura e conversão em um importador único. &
+Centraliza e bloqueia o fluxo idempotente com \cod{@final}, restringindo as subclasses à leitura e conversão de cada formato; em contrapartida, depende de herança com atributos de classe implícitos (\cod{arquivo}, \cod{entidade}, \cod{chave}) e torna rígida qualquer mudança futura que exija atualizar registros existentes em vez de apenas ignorar duplicatas. \\
+\end{analisepadrao}
+
+A rotina de carga inicial está em \cod{backend/importacao.py}. A classe abstrata \cod{Importador(ABC)} fixa o esqueleto da importação no método \cod{importar}, marcado com \cod{@final} para impedir que subclasses alterem a ordem das etapas de consulta ao banco, leitura do arquivo e deduplicação:
+
+\begin{lstlisting}[language=Python]
+class Importador(ABC):
+    @final
+    def importar(self, db: Session, pasta: Path) -> int:
+        existentes = set(
+            db.scalars(select(getattr(self.entidade, self.chave)))
+        )
+        total = 0
+        with (pasta / self.arquivo).open(
+            encoding="utf-8", newline=""
+        ) as arquivo:
+            for linha in self.registros(arquivo):
+                entidade = self.converter(linha)
+                chave = getattr(entidade, self.chave)
+                if chave not in existentes:
+                    db.add(entidade)
+                    existentes.add(chave)
+                    total += 1
+        return total
+\end{lstlisting}
+
+Cada catálogo varia exatamente nos dois pontos deixados como métodos abstratos (\cod{registros} e \cod{converter}) e nos três metadados de classe (\cod{arquivo}, \cod{entidade} e \cod{chave}). \cod{ImportadorCursos} lê \cod{catalogo_evg.csv} com \cod{csv.DictReader(arquivo, delimiter="|")}, valida manualmente que \cod{id_curso} (mapeado para \cod{CursoExterno.id}) e \cod{disponibilidade_dias} sejam positivos, \cod{carga_horaria} não seja negativa e \cod{nome_curso} não esteja vazio, deduplicando pelo campo \cod{id} de \cod{CursoExterno}. Já \cod{ImportadorVagas} lê a lista \cod{"vagas"} de \cod{vagas_eja.json}, deduplica por \cod{url_candidatura} e reaproveita o schema \cod{VagaEntrada} --- carregado sob demanda com \cod{lazy from backend.schemas import VagaEntrada} do Python 3.15 --- para aplicar exatamente as mesmas validações da API antes de instanciar \cod{OportunidadeTrabalho}:
+
+\begin{lstlisting}[language=Python]
+class ImportadorVagas(Importador):
+    arquivo = "vagas_eja.json"
+    entidade = OportunidadeTrabalho
+    chave = "url_candidatura"
+
+    def registros(self, arquivo):
+        return json.load(arquivo)["vagas"]
+
+    def converter(self, linha):
+        dados = VagaEntrada(
+            titulo=linha["titulo"],
+            empresa=linha["empresa"],
+            cidade=linha["cidade"],
+            uf=linha["uf"],
+            area_trabalho=linha["categoria"],
+            url_candidatura=linha["url"],
+            inscricoes_ate=linha["inscricoes_ate"],
+        )
+        atributos = dados.model_dump(
+            mode="json", exclude={"inscricoes_ate"}
+        )
+        return OportunidadeTrabalho(
+            **atributos, inscricoes_ate=dados.inscricoes_ate
+        )
+\end{lstlisting}
+
+Outro ponto importante da arquitetura é que \cod{Importador.importar} nunca executa \cod{commit}. Ele apenas adiciona as novas instâncias à \cod{Session} recebida, deixando a atomicidade sob controle da transação de quem chama \cod{cli.importar} (o comando \cod{importar} da CLI ou o teste). Em \cod{backend/tests/test_padroes.py}, \cod{test_template_method_ignora_repeticoes_no_arquivo} valida tanto a deduplicação dentro do próprio arquivo quanto a idempotência na segunda execução, enquanto \cod{test_falha_no_segundo_importador_desfaz_cursos} comprova que uma exceção (\cod{KeyError}) ao importar vagas desfaz os cursos inseridos na mesma transação.
+
+As limitações do padrão também ficam evidentes nesse arquivo. Os atributos \cod{arquivo}, \cod{entidade} e \cod{chave} são acessados dinamicamente via \cod{self} e \cod{getattr}, sem serem declarados como propriedades abstratas na classe base; se uma nova subclasse esquecer um deles, o erro só surge em tempo de execução. Além disso, a consulta \cod{select(getattr(self.entidade, self.chave))} pressupõe deduplicação por uma única coluna escalar e política estrita de \enquote{ignorar se já existir}. Caso um terceiro importador precisasse de chave composta ou de atualização incremental de registros modificados, o método \cod{@final} deixaria de servir sem refatoração. Com apenas duas fontes de dados hoje, o ganho em linhas economizadas é modesto, mas evita divergência silenciosa na lógica de idempotência entre cursos e vagas.
+
+\section{Data Transfer Object --- DTO (\texttt{backend/schemas.py})}\label{sec:dto}
+
+\begin{analisepadrao}
+Data Transfer Object (DTO) &
+Validar payloads de entrada com regras específicas por perfil e restringir quais campos das entidades de domínio são expostos em cada resposta HTTP (ocultando sempre \cod{senha_hash} e garantindo que e-mails de outros usuários só saiam pelo endpoint de contatos pós-aceite). &
+Expor diretamente as dataclasses de \cod{domain.py} nas rotas do FastAPI e validar dicionários manualmente na camada HTTP. &
+Mantém \cod{domain.py} livre de metadados HTTP/Pydantic e impede vazamento acidental de atributos sensíveis; em troca, exige manter classes paralelas com campos repetidos entre \cod{domain.py} e \cod{schemas.py}, aumentando o custo de manutenção a cada alteração de atributo. \\
+\end{analisepadrao}
+
+Embora não seja um padrão GoF (vem do catálogo de Fowler) e não apareça em \cod{padroes.puml}, o padrão DTO estrutura toda a borda de entrada e saída do sistema em \cod{backend/schemas.py}. Os modelos se dividem em duas bases de configuração do Pydantic: \cod{Entrada}, que usa \cod{ConfigDict(extra="forbid")} para rejeitar campos não previstos no contrato da API, e \cod{Saida}, que usa \cod{ConfigDict(from_attributes=True)} para ler atributos diretamente dos objetos de domínio carregados pelo ORM.
+
+A separação em DTOs resolve dois problemas recorrentes do projeto: validação de entrada e projeção controlada de dados sensíveis. Na entrada, \cod{Login} normaliza o e-mail para minúsculas no \cod{field_validator} e impõe o tamanho de senha entre 12 e 128 caracteres, enquanto \cod{Cadastro} herda de \cod{Login} e acrescenta o \cod{model_validator} \cod{validar_perfil} para exigir \cod{disciplinas} e \cod{disponibilidade} quando \cod{tipo == "licenciando"} e proibi-los quando \cod{tipo == "estudante"}. Em \cod{VagaEntrada}, \cod{validar_candidatura} assegura que toda vaga tenha ao menos \cod{url_candidatura} ou \cod{contato_candidatura} --- invariante reaproveitada tanto nos endpoints administrativos quanto pelo \cod{ImportadorVagas}.
+
+Na saída, diferentes DTOs projetam visões distintas sobre as mesmas entidades de \cod{domain.py}. \cod{UsuarioSaida} nunca inclui \cod{senha_hash}; \cod{MeuPerfilSaida} estende \cod{UsuarioSaida} para incluir \cod{disciplinas} e \cod{disponibilidade} apenas no próprio \cod{GET /usuarios/me}; \cod{LicenciandoSaida} omite o e-mail na listagem pública de orientadores; e \cod{SolicitacaoSaida} extrai apenas os nomes dos participantes por meio de \cod{AliasPath}, mantendo os endereços de e-mail de terceiros isolados em \cod{ContatosSaida}:
+
+\begin{lstlisting}[language=Python]
+class SolicitacaoSaida(Saida):
+    id: int
+    estudante_id: int
+    licenciando_id: int
+    estudante_nome: str = Field(
+        validation_alias=AliasPath("estudante", "nome_exibicao")
+    )
+    licenciando_nome: str = Field(
+        validation_alias=AliasPath("licenciando", "nome_exibicao")
+    )
+    estado: EstadoSolicitacao
+    criada_em: datetime
+
+
+class ContatosSaida(BaseModel):
+    estudante_email: str
+    licenciando_email: str
+\end{lstlisting}
+
+A desvantagem direta dessa abordagem é a duplicação estrutural de atributos. Campos de \cod{CursoExterno} e \cod{OportunidadeTrabalho} definidos em \cod{backend/domain.py} reaparecem quase idênticos em \cod{CursoSaida}, \cod{VagaEntrada} e \cod{VagaSaida} em \cod{backend/schemas.py}. Qualquer renomeação ou acréscimo de coluna exige atualização sincronizada nos dois módulos e na exportação do \cod{openapi.json}. Ainda assim, acoplar regras de serialização HTTP diretamente nas dataclasses de domínio misturaria preocupações de protocolo com regras de negócio e aumentaria o risco de expor dados privados em alguma rota.
+
+\section{Padrões considerados e descartados (Repository, Unit of Work e Factory)}\label{sec:descartados}
+
+A documentação técnica em \cod{docs/backend.md} registra explicitamente que não foram criadas implementações próprias de \emph{Repository}, \emph{Unit of Work} ou \emph{Factory}.
+
+O descarte de \emph{Repository} e \emph{Unit of Work} decorre do papel já cumprido pelo SQLAlchemy na arquitetura. Como \cod{database.py} mapeia diretamente as dataclasses de \cod{domain.py} sem duplicá-las em modelos separados de banco, a \cod{Session} do ORM já fornece controle transacional (\emph{Unit of Work}) e mapa de identidade. Envolver consultas diretas (\cod{select(...)}) em classes de repositório manuais acrescentaria uma camada inteira de métodos de repasse sem benefício prático de desacoplamento, uma vez que o projeto assume PostgreSQL em produção e utiliza SQLite em memória apenas na suíte rápida de testes.
+
+No caso de \emph{Factory}, a instanciação das entidades de domínio é simples o bastante para ser feita diretamente nos construtores das dataclasses com argumentos nomeados (\cod{kw_only=True}). O único cenário com lógica de conversão e montagem mais elaborada --- transformar linhas de CSV e objetos JSON em \cod{CursoExterno} e \cod{OportunidadeTrabalho} --- já é resolvido pelos métodos \cod{converter()} das subclasses de \cod{Importador}, dispensando fábricas adicionais.
+
+\end{document}
