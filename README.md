@@ -119,10 +119,6 @@ docker run --rm -e CI=true -v "$PWD/src:/app/src:ro" -v "$PWD/public:/app/public
   eja-frontend-deps npx react-scripts test --watchAll=false
 ```
 
-#### Publicação
-
-O passo a passo para publicar gratuitamente (Render e Neon) está em [DEPLOY.md](DEPLOY.md).
-
 ### Tecnologia
 
 - **Frontend:** React com Material UI e React Router, responsivo e com tema acessível.
@@ -148,7 +144,6 @@ Os padrões de projeto ajudam a organizar responsabilidades, reduzir duplicaçã
 | `compose.dev.yaml` | Overlay de desenvolvimento: hot reload + fontes montadas (bind mounts) |
 | `.env` / `.env.example` | Variáveis de ambiente; `.env` **não** versionado |
 | `.dockerignore`, `.gitignore`, `.git/` | Arquivos padrão de ignore/VCS |
-| `DEPLOY.md` | Guia de implantação |
 | `README.md` | Visão geral, requisitos funcionais/não funcionais, instruções de execução |
 | `Descrição do Trabalho - TAPOO.pdf` | Enunciado original da atividade |
 
@@ -258,7 +253,6 @@ Todas as funcionalidades abaixo estão implementadas e cobertas por testes autom
 - [Frontend: organização e testes](frontend/README.md)
 - [Diagramas UML de classes, casos de uso e padrões](docs/uml/README.md)
 - [Contrato OpenAPI](docs/openapi.json)
-- [Publicação](DEPLOY.md)
 
 ### Relatórios
 

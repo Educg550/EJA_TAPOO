@@ -40,7 +40,7 @@ uv run --project backend python -m backend.cli criar-admin --nome Administrador 
 uv run --project backend uvicorn backend.main:app --reload
 ```
 
-`DATABASE_URL` é obrigatória. `CORS_ORIGINS` aceita origens separadas por vírgula; o padrão permite apenas `http://localhost:3000` e `http://127.0.0.1:3000`. O Compose publica a API e o frontend somente em loopback. O endereço da API usado pelo frontend é fixado na construção da imagem pela variável `REACT_APP_API_URL` (padrão `http://localhost:8000`). Para publicação, configure HTTPS, origens reais e limitação de tentativas de autenticação no proxy. O passo a passo da publicação está em [DEPLOY.md](../DEPLOY.md).
+`DATABASE_URL` é obrigatória. `CORS_ORIGINS` aceita origens separadas por vírgula; o padrão permite apenas `http://localhost:3000` e `http://127.0.0.1:3000`. O Compose publica a API e o frontend somente em loopback. O endereço da API usado pelo frontend é fixado na construção da imagem pela variável `REACT_APP_API_URL` (padrão `http://localhost:8000`). Para publicação, configure HTTPS, origens reais e limitação de tentativas de autenticação no proxy.
 
 ## Rotas
 

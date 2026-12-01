@@ -154,7 +154,7 @@ As páginas do domínio ficam entre 88% e 100% de instruções. `routes.jsx`, os
 - **Desempenho, carga e segurança ofensiva** (testes de invasão). Não fazem parte do escopo da disciplina.
 - **Layout responsivo e auditoria completa de acessibilidade.** O jsdom não calcula layout. Os testes verificam apenas nomes acessíveis e papéis ARIA dos controles usados.
 - **Integração contínua.** Não há pipeline automático no repositório; as suítes são executadas manualmente com os comandos da seção 3.
-- **Ambiente publicado.** As suítes automatizadas rodam localmente e não acessam a aplicação publicada no Render. A conferência dela segue o roteiro manual da seção 4 de `DEPLOY.md` ("Validar a URL da entrega").
+- **Ambiente publicado.** As suítes automatizadas rodam localmente e não acessam a aplicação publicada no Render. A conferência dela é manual: em uma janela anônima, abrir a URL do frontend e conferir o catálogo de cursos, o acesso direto a `/login`, o cadastro, o login e o fluxo de solicitação entre estudante e licenciando.
 
 ## 7. Observações da execução
 
