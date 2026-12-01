@@ -143,7 +143,7 @@ Os padrões de projeto ajudam a organizar responsabilidades, reduzir duplicaçã
 |---|---|
 | `backend/` | Aplicação Python FastAPI |
 | `frontend/` | Aplicação web React |
-| `docs/` | `backend.md`, contrato OpenAPI versionado `openapi.json`, `uml/`, `relatorios/` (os quatro relatórios e as evidências de teste), `README.md` |
+| `docs/` | `backend.md`, contrato OpenAPI versionado `openapi.json`, `uml/`, `relatorios/` (os quatro relatórios em Markdown e PDF, as fontes LaTeX em `latex/` e as evidências de teste), `README.md` |
 | `compose.yaml` | Stack Docker Compose: `db` (postgres:17), `api`, `web`; volume `postgres` persistente; banco não exposto ao host; healthcheck; comando `init-db` + uvicorn |
 | `compose.dev.yaml` | Overlay de desenvolvimento: hot reload + fontes montadas (bind mounts) |
 | `.env` / `.env.example` | Variáveis de ambiente; `.env` **não** versionado |
@@ -262,7 +262,9 @@ Todas as funcionalidades abaixo estão implementadas e cobertas por testes autom
 
 ### Relatórios
 
-- [Boas práticas de programação e de POO](docs/relatorios/boas-praticas.md)
-- [Catálogo de padrões de projeto e trade-offs](docs/relatorios/padroes.md)
-- [Testes de software](docs/relatorios/testes.md)
-- [Conceitos de POO aplicados](docs/relatorios/conceitos-poo.md)
+- [Boas práticas de programação e de POO](docs/relatorios/boas-praticas.md) · [PDF](docs/relatorios/boas-praticas.pdf)
+- [Catálogo de padrões de projeto e trade-offs](docs/relatorios/padroes.md) · [PDF](docs/relatorios/padroes.pdf)
+- [Testes de software](docs/relatorios/testes.md) · [PDF](docs/relatorios/testes.pdf)
+- [Conceitos de POO aplicados](docs/relatorios/conceitos-poo.md) · [PDF](docs/relatorios/conceitos-poo.pdf)
+
+Os PDFs são a versão de entrega. As fontes LaTeX ficam em `docs/relatorios/latex/`; para gerar de novo, rode `make` nessa pasta (requer LuaLaTeX e latexmk).
