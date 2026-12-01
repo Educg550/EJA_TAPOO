@@ -9,6 +9,14 @@ Sistema web da disciplina MAC0413/TAPOO que reúne, em um só lugar, cursos grat
 
 A versão publicada usa o plano gratuito do Render. A API adormece após 15 minutos sem uso, e o primeiro acesso depois disso pode levar cerca de um minuto.
 
+## Equipe
+
+- Rafael Dias — NUSP 14804152
+- Tiago Hudler — NUSP 11203631
+- Sebastian Aguilera Novoa — NUSP 14551147
+- Vinicius Gomes Paz — NUSP 14611140
+- Eduardo Guedes — NUSP 13672752
+
 ---
 
 ## 1. O que é o projeto
@@ -135,7 +143,7 @@ Os padrões de projeto ajudam a organizar responsabilidades, reduzir duplicaçã
 |---|---|
 | `backend/` | Aplicação Python FastAPI |
 | `frontend/` | Aplicação web React |
-| `docs/` | `backend.md`, contrato OpenAPI versionado `openapi.json`, `uml/`, `README.md` |
+| `docs/` | `backend.md`, contrato OpenAPI versionado `openapi.json`, `uml/`, `relatorios/` (os quatro relatórios e as evidências de teste), `README.md` |
 | `compose.yaml` | Stack Docker Compose: `db` (postgres:17), `api`, `web`; volume `postgres` persistente; banco não exposto ao host; healthcheck; comando `init-db` + uvicorn |
 | `compose.dev.yaml` | Overlay de desenvolvimento: hot reload + fontes montadas (bind mounts) |
 | `.env` / `.env.example` | Variáveis de ambiente; `.env` **não** versionado |
@@ -251,3 +259,10 @@ Todas as funcionalidades abaixo estão implementadas e cobertas por testes autom
 - [Diagramas UML de classes, casos de uso e padrões](docs/uml/README.md)
 - [Contrato OpenAPI](docs/openapi.json)
 - [Publicação](DEPLOY.md)
+
+### Relatórios
+
+- [Boas práticas de programação e de POO](docs/relatorios/boas-praticas.md)
+- [Catálogo de padrões de projeto e trade-offs](docs/relatorios/padroes.md)
+- [Testes de software](docs/relatorios/testes.md)
+- [Conceitos de POO aplicados](docs/relatorios/conceitos-poo.md)
